@@ -8,7 +8,8 @@ MediaCardBackground {
     actionButton: actionRow.primaryButton
 
     implicitWidth: 500
-    implicitHeight: 190
+    implicitHeight: Theme.componentMarginL + bodyColumn.implicitHeight + Theme.componentMarginL +
+                    actionRow.implicitHeight + Theme.componentMarginL
 
     signal primaryClicked()
     signal secondaryClicked()
@@ -99,6 +100,7 @@ MediaCardBackground {
     ////////////////
 
     Column { // body text
+        id: bodyColumn
         anchors.left: parent.left
         anchors.leftMargin: control.mediaWidth + Theme.componentMarginL
         anchors.right: parent.right

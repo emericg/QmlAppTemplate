@@ -27,8 +27,13 @@ Item {
 
     ////////////////
 
+    // Set while the item is destroyed, so that a pending rebuild does not create stops in its cleared context
+    property bool destroying: false
+
     // Rebuild the stop objects of the active gradient (holded by the Shape component) from the 'stops' array
     function rebuildStops() {
+        if (control.destroying) return
+
         let grad = shapePath.fillGradient
         if (!grad) return
 
@@ -45,6 +50,7 @@ Item {
     onStopsChanged: Qt.callLater(rebuildStops)
     onTypeChanged: Qt.callLater(rebuildStops)
     Component.onCompleted: rebuildStops()
+    Component.onDestruction: destroying = true
 
     Component {
         id: stopComponent

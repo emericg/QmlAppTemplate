@@ -47,7 +47,7 @@ Item {
             property int counter: 0
 
             NumberAnimation on rotation {
-                running: (typeof utilsFpsMonitor === "undefined" || !utilsFpsMonitor)
+                running: (typeof FpsMonitor === "undefined" || !FpsMonitor)
                 from: 0
                 to: 360
                 duration: 1000
@@ -58,7 +58,7 @@ Item {
             Timer {
                 interval: 2000
                 repeat: true
-                running: (typeof utilsFpsMonitor === "undefined" || !utilsFpsMonitor)
+                running: (typeof FpsMonitor === "undefined" || !FpsMonitor)
 
                 onTriggered: {
                     fpsAnimation.frameCounterAvg += fpsAnimation.frameCounter
@@ -81,9 +81,12 @@ Item {
 
             color: "#ddd"
             font.pixelSize: 16
-            font.family: "Monospace" // not available on every OS
+            font.family: {
+                if (Qt.platform.os === "osx") return "Menlo"
+                if (Qt.platform.os === "windows") return "Consolas"
+                return "monospace"
+            }
             textFormat: Text.MarkdownText // renders as plain proportional text
-
             text: {
                 var txt = ""
                 if (typeof FpsMonitor !== "undefined" && FpsMonitor) {
