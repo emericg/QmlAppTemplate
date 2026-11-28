@@ -29,7 +29,7 @@ For Android builds, you'll need the appropriates JDK (17) SDK (28+) and NDK (28+
 
 #### Recent changes
 
-> **Note**
+> [!NOTE]
 > QmlAppTemplate is now **CMake only**.
 
 Qt 6.8 brings big changes and hard platform requirements, so I took this "opportunity" to modernize this template a bit. Let's embrace breaking everything! Again.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-export APP_NAME="QmlAppTemplate"
-export APP_VERSION=$(sed -n 's/^project(.*VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+export APP_NAME=$(sed -n 's/^project( *\([A-Za-z0-9_-]*\).*/\1/p' CMakeLists.txt 2>/dev/null)
+export APP_VERSION=$(sed -n 's/^project(.*VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt 2>/dev/null)
 export GIT_VERSION=$(git rev-parse --short HEAD)
 
 # CMake build directory
@@ -58,8 +58,8 @@ if [ "$(id -u)" == "0" ]; then
   exit 1
 fi
 
-if [ ${PWD##*/} != $APP_NAME ]; then
-  echo "This script MUST be run from the '$APP_NAME/' directory"
+if [ ! -f CMakeLists.txt ] || [ ! -f "${0##*/}" ] || [ -z "$APP_NAME" ]; then
+  echo "This script MUST be run from the project root directory (where CMakeLists.txt is)" 1>&2
   exit 1
 fi
 

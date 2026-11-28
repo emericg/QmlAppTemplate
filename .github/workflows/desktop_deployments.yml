@@ -14,7 +14,7 @@ on:
 
 env:
   APP_NAME: "QmlAppTemplate"
-  APP_VERSION: "0.9"
+  APP_VERSION: "git"
   QT_VERSION_LNX: "6.12.1"
   QT_VERSION_MAC: "6.12.1"
   QT_VERSION_WIN: "6.10.3"
@@ -76,6 +76,15 @@ jobs:
         with:
           submodules: recursive
 
+      # Resolve application name & version (from CMakeLists.txt)
+      - name: Resolve application name & version
+        shell: bash
+        run: |
+             name=$(sed -n 's/^project( *\([A-Za-z0-9_-]*\).*/\1/p' CMakeLists.txt)
+             version=$(sed -n 's/^project(.*VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+             [ -n "$name" ]    && echo "APP_NAME=$name" >> $GITHUB_ENV       || echo "::warning::project() name not found in CMakeLists.txt, using '$APP_NAME'"
+             [ -n "$version" ] && echo "APP_VERSION=$version" >> $GITHUB_ENV || echo "::warning::project() version not found in CMakeLists.txt, using '$APP_VERSION'"
+
       # Install dependencies (from package manager)
       - name: Install dependencies (from package manager)
         run: |
@@ -135,6 +144,15 @@ jobs:
         uses: actions/checkout@v7
         with:
           submodules: recursive
+
+      # Resolve application name & version (from CMakeLists.txt)
+      - name: Resolve application name & version
+        shell: bash
+        run: |
+             name=$(sed -n 's/^project( *\([A-Za-z0-9_-]*\).*/\1/p' CMakeLists.txt)
+             version=$(sed -n 's/^project(.*VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+             [ -n "$name" ]    && echo "APP_NAME=$name" >> $GITHUB_ENV       || echo "::warning::project() name not found in CMakeLists.txt, using '$APP_NAME'"
+             [ -n "$version" ] && echo "APP_VERSION=$version" >> $GITHUB_ENV || echo "::warning::project() version not found in CMakeLists.txt, using '$APP_VERSION'"
 
       # Install dependencies (from package manager)
       #- name: Install dependencies (from package manager)
@@ -241,6 +259,15 @@ jobs:
         uses: actions/checkout@v7
         with:
           submodules: recursive
+
+      # Resolve application name & version (from CMakeLists.txt)
+      - name: Resolve application name & version
+        shell: bash
+        run: |
+             name=$(sed -n 's/^project( *\([A-Za-z0-9_-]*\).*/\1/p' CMakeLists.txt)
+             version=$(sed -n 's/^project(.*VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+             [ -n "$name" ]    && echo "APP_NAME=$name" >> $GITHUB_ENV       || echo "::warning::project() name not found in CMakeLists.txt, using '$APP_NAME'"
+             [ -n "$version" ] && echo "APP_VERSION=$version" >> $GITHUB_ENV || echo "::warning::project() version not found in CMakeLists.txt, using '$APP_VERSION'"
 
       # Configure MSVC
       - name: Configure MSVC

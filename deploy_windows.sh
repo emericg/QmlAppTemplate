@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-export APP_NAME="QmlAppTemplate"
-export APP_VERSION=$(sed -n 's/^project(.*VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+export APP_NAME=$(sed -n 's/^project( *\([A-Za-z0-9_-]*\).*/\1/p' CMakeLists.txt 2>/dev/null)
+export APP_VERSION=$(sed -n 's/^project(.*VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt 2>/dev/null)
 export GIT_VERSION=$(git rev-parse --short HEAD)
 
 # Detect the (host) OS architecture
@@ -51,8 +51,8 @@ done
 
 ## CHECKS ######################################################################
 
-if [ ${PWD##*/} != $APP_NAME ]; then
-  echo "This script MUST be run from the '$APP_NAME/' directory"
+if [ ! -f CMakeLists.txt ] || [ ! -f "${0##*/}" ] || [ -z "$APP_NAME" ]; then
+  echo "This script MUST be run from the project root directory (where CMakeLists.txt is)" 1>&2
   exit 1
 fi
 
@@ -95,6 +95,7 @@ windeployqt $APP_DIR/bin/ --qmldir qml/
 #rm $APP_DIR/bin/qmltooling
 #rm $APP_DIR/bin/generic
 #rm $APP_DIR/bin/Qt6QuickControls2WindowsStyleImpl.dll
+#rm $APP_DIR/bin/Qt6QuickControls2Windows.dll
 #rm $APP_DIR/bin/Qt6QuickControls2UniversalStyleImpl.dll
 #rm $APP_DIR/bin/Qt6QuickControls2Universal.dll
 #rm $APP_DIR/bin/Qt6QuickControls2ImagineStyleImpl.dll
@@ -119,7 +120,10 @@ if [[ $create_package = true ]] ; then
   echo '---- Creating installer'
   rm -rf platforms/windows/nsis/$APP_NAME/ platforms/windows/nsis/*.exe
   mv $APP_NAME platforms/windows/nsis/$APP_NAME
-  makensis -DPKG_ARCH=$PKG_ARCH platforms/windows/nsis/setup.nsi || exit 1
+  IFS=. read -r VERSION_MAJOR VERSION_MINOR VERSION_PATCH _ <<< "$APP_VERSION"
+  makensis -DAPPNAME=$APP_NAME -DPKG_ARCH=$PKG_ARCH \
+           -DVERSIONMAJOR=${VERSION_MAJOR:-0} -DVERSIONMINOR=${VERSION_MINOR:-0} -DVERSIONBUILD=${VERSION_PATCH:-0} \
+           platforms/windows/nsis/setup.nsi || exit 1
   mv platforms/windows/nsis/*.exe $APP_NAME-$APP_VERSION-windows-$PKG_ARCH.exe
 fi
 

@@ -5,13 +5,15 @@ Unicode True
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
 
-!define APPNAME                      "QmlAppTemplate"
-!define EXECNAME                     "QmlAppTemplate"
+!define /ifndef APPNAME              "QmlAppTemplate"
+!define /ifndef VERSIONMAJOR         0
+!define /ifndef VERSIONMINOR         9
+!define /ifndef VERSIONBUILD         0
+!define /ifndef PKG_ARCH             "x64"
+
+!define EXECNAME                     "${APPNAME}"
 !define COMPANYNAME                  "Emeric Grange"
 !define DESCRIPTION                  "A Qt6 / QML application template"
-!define VERSIONMAJOR                 0
-!define VERSIONMINOR                 9
-!define VERSIONBUILD                 0
 !define INSTALL_DIR_DEFAULT          "$PROGRAMFILES64\${APPNAME}"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN
@@ -20,8 +22,8 @@ Unicode True
 !define MUI_FINISHPAGE_LINK          "Visit project website"
 !define MUI_FINISHPAGE_LINK_LOCATION "https://emeric.io/${APPNAME}/"
 !define MUI_WELCOMEPAGE_TITLE        "Welcome to the ${APPNAME} installer!"
-!define MUI_ICON                     "..\${APPNAME}.ico"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "banner-nsis.bmp"
+!define MUI_ICON                     "..\${APPNAME}.ico"
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirectoryLeave
 
 !insertmacro MUI_PAGE_WELCOME
@@ -33,10 +35,6 @@ Unicode True
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
-!ifndef PKG_ARCH
-  !define PKG_ARCH "x64"
-!endif
-
 !macro VerifyUserIsAdmin
 UserInfo::GetAccountType
 pop $0
@@ -47,15 +45,40 @@ ${If} $0 != "admin"
 ${EndIf}
 !macroend
 
+; Put the last "\${APPNAME}" sized chunk of $INSTDIR into _out
+!macro GetInstallDirTail _out
+StrLen ${_out} "\${APPNAME}"
+StrCpy ${_out} "$INSTDIR" "" -${_out}
+!macroend
+
 Name "${APPNAME}"
 ManifestDPIAware true
 InstallDir "${INSTALL_DIR_DEFAULT}"
 RequestExecutionLevel admin
 OutFile "${EXECNAME}-${VERSIONMAJOR}.${VERSIONMINOR}.${VERSIONBUILD}-${PKG_ARCH}.exe"
 
+VIProductVersion "${VERSIONMAJOR}.${VERSIONMINOR}.${VERSIONBUILD}.0"
+VIAddVersionKey "ProductName"     "${APPNAME}"
+VIAddVersionKey "CompanyName"     "${COMPANYNAME}"
+VIAddVersionKey "FileDescription" "${DESCRIPTION} (installer)"
+VIAddVersionKey "FileVersion"     "${VERSIONMAJOR}.${VERSIONMINOR}.${VERSIONBUILD}"
+VIAddVersionKey "ProductVersion"  "${VERSIONMAJOR}.${VERSIONMINOR}.${VERSIONBUILD}"
+
 Function .onInit
   setShellVarContext all
   !insertmacro VerifyUserIsAdmin
+FunctionEnd
+
+; Always install into a dedicated "${APPNAME}" directory, the uninstaller removes it recursively
+Function DirectoryLeave
+  StrCpy $1 "$INSTDIR" 1 -1
+  ${If} $1 == "\"
+    StrCpy $INSTDIR "$INSTDIR" -1
+  ${EndIf}
+  !insertmacro GetInstallDirTail $0
+  ${If} $0 != "\${APPNAME}"
+    StrCpy $INSTDIR "$INSTDIR\${APPNAME}"
+  ${EndIf}
 FunctionEnd
 
 Section "${APPNAME} (required)" SecDummy
@@ -101,9 +124,12 @@ FunctionEnd
 
 Function un.onInit
   SetShellVarContext all
-  MessageBox MB_OKCANCEL|MB_ICONQUESTION "Are you sure that you want to uninstall ${APPNAME}?" IDOK next
+  !insertmacro GetInstallDirTail $0
+  ${If} $0 != "\${APPNAME}"
+  ${OrIfNot} ${FileExists} "$INSTDIR\${EXECNAME}.exe"
+    MessageBox MB_OK|MB_ICONSTOP "$INSTDIR does not look like a ${APPNAME} installation directory, aborting."
     Abort
-  next:
+  ${EndIf}
   !insertmacro VerifyUserIsAdmin
 FunctionEnd
 
