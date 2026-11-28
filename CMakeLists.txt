@@ -136,8 +136,10 @@ endfunction()
 add_other_files(${PROJECT_NAME}
     README.md LICENSE.md
     deploy_linux.sh deploy_macos.sh deploy_windows.sh
-    .github/workflows/builds_desktop_cmake.yml
-    .github/workflows/builds_mobile_cmake.yml
+    .github/workflows/desktop_builds.yml
+    .github/workflows/desktop_deployments.yml
+    .github/workflows/mobile_builds.yml
+    .github/workflows/mobile_deployments.yml
     .github/workflows/flatpak.yml
     .gitignore
 )

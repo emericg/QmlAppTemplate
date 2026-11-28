@@ -1,0 +1,130 @@
+#-------------------------------------------------------------------------------
+# Workflow configuration
+#-------------------------------------------------------------------------------
+
+name: "Desktop CI builds"
+
+on:
+  push:
+  pull_request:
+
+env:
+  QT_VERSION: "6.8.3"
+
+#-------------------------------------------------------------------------------
+# Workflow jobs
+#-------------------------------------------------------------------------------
+
+jobs:
+  ## GNU/Linux build ###########################################################
+  build-linux:
+    name: "Linux CI build"
+    runs-on: ubuntu-20.04
+    steps:
+      # Checkout repository (and submodules)
+      - name: Checkout repository (and submodules)
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      # Install dependencies (from package manager)
+      - name: Install dependencies (from package manager)
+        run: |
+             sudo apt-get install libgl1-mesa-dev libxkbcommon-x11-dev libx11-xcb-dev libzstd-dev -y;
+             sudo apt-get install cmake ninja-build pkgconf libtool -y;
+
+      # Install Qt
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          modules: qtconnectivity qtgraphs qtquick3d qtshadertools
+
+      # Setup env
+      - name: Setup env
+        run: |
+             echo "CMAKE_BUILD_PARALLEL_LEVEL=$(nproc)" >> $GITHUB_ENV
+             qmake --version
+             cmake --version
+             ninja --version
+
+      # Build application
+      - name: Build application
+        run: |
+             cmake -B build/ -G Ninja -DCMAKE_BUILD_TYPE=Release
+             cmake --build build/ --config Release
+
+  ## macOS build ###############################################################
+  build-mac:
+    name: "macOS CI build"
+    runs-on: macos-15
+    steps:
+      # Checkout repository (and submodules)
+      - name: Checkout repository (and submodules)
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      # Install dependencies (from package manager)
+      #- name: Install dependencies (from package manager)
+      #  run: |
+      #       brew install qt6 cmake ninja
+
+      # Install Qt
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          modules: qtconnectivity qtgraphs qtquick3d qtshadertools
+
+      # Setup env
+      - name: Setup env
+        run: |
+             echo "CMAKE_BUILD_PARALLEL_LEVEL=`sysctl -n hw.logicalcpu`" >> $GITHUB_ENV
+             qmake --version
+             cmake --version
+             ninja --version
+
+      # Build application
+      - name: Build application
+        run: |
+             cmake -B build/ -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DTOOLBLEX_SPECTRUM_UBERTOOTH=BIN -DTOOLBLEX_SPECTRUM_RTLSDR=BIN
+             cmake --build build/ --config Release
+
+  ## Windows build #############################################################
+  build-windows:
+    name: "Windows CI build"
+    runs-on: windows-2022
+    steps:
+      # Checkout repository (and submodules)
+      - name: Checkout repository (and submodules)
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      # Configure MSVC
+      - name: Configure MSVC
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: x86_64
+
+      # Install Qt
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          modules: qtconnectivity qtgraphs qtquick3d qtshadertools
+          arch: 'win64_msvc2022_64'
+
+      # Setup env
+      - name: Setup env
+        run: |
+             qmake --version
+             cmake --version
+             ninja --version
+
+      # Build application
+      - name: Build application
+        run: |
+             cmake -B build/ -G Ninja -DCMAKE_BUILD_TYPE=Release
+             cmake --build build/ --config Release

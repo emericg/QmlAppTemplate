@@ -1,7 +1,7 @@
 # QmlAppTemplate
 
-[![GitHub action](https://img.shields.io/github/actions/workflow/status/emericg/QmlAppTemplate/builds_desktop_cmake.yml?style=flat-square)](https://github.com/emericg/QmlAppTemplate/actions/workflows/builds_desktop_cmake.yml)
-[![GitHub action](https://img.shields.io/github/actions/workflow/status/emericg/QmlAppTemplate/builds_mobile_cmake.yml?style=flat-square)](https://github.com/emericg/QmlAppTemplate/actions/workflows/builds_mobile_cmake.yml)
+[![GitHub action](https://img.shields.io/github/actions/workflow/status/emericg/QmlAppTemplate/desktop_builds.yml?style=flat-square)](https://github.com/emericg/QmlAppTemplate/actions/workflows/desktop_builds.yml)
+[![GitHub action](https://img.shields.io/github/actions/workflow/status/emericg/QmlAppTemplate/mobile_builds.yml?style=flat-square)](https://github.com/emericg/QmlAppTemplate/actions/workflows/mobile_builds.yml)
 [![GitHub issues](https://img.shields.io/github/issues/emericg/QmlAppTemplate.svg?style=flat-square)](https://github.com/emericg/QmlAppTemplate/issues)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE.md)
 
@@ -24,21 +24,20 @@ For Android builds, you'll need the appropriates JDK (17) SDK (28+) and NDK (28+
 - Linux (Ubuntu 22.04+)
 - macOS 12+
 - Windows 10+
-
 - iOS 16+
-- Android 9+
+- Android 9+ (API 28+)
 
 #### Recent changes
 
-Qt 6.8 brings big changes and hard platform requirements, so I took this "opportunity"
-to modernize this template a bit. Let's embrace breaking everything! Again.
+> **Note**
+> QmlAppTemplate is now **CMake only**.
+
+Qt 6.8 brings big changes and hard platform requirements, so I took this "opportunity" to modernize this template a bit. Let's embrace breaking everything! Again.
 
 Qt 6.x "minor" versions are full of major breakages, it's just too much work to support a matrix of many different versions or build systems.
 
-QmlAppTemplate is now **CMake only**. Maintaining both CMake and QMake variants
-of many things was just too much work, and both sides were suffering of less than
-ideal support. Qt 6 is geared toward CMake, and latest Qt 6 releases are introducing
-even more tighly coupled features and tooling requirements anyway...
+Maintaining both CMake and QMake variants of many things was just too much work, and both sides were suffering of less than ideal support.
+Qt 6 is geared toward CMake, and latest Qt 6 releases are introducing even more tighly coupled features and tooling requirements anyway...
 
 #### Building QmlAppTemplate
 
@@ -64,8 +63,6 @@ $ cmake --build build/
 
 > [MobileUI](https://github.com/emericg/MobileUI) Interact with Android and iOS UI
 
-> [MobileSharing](thirdparty/MobileSharing/README.md) Use Android and iOS cross application sharing features
-
 #### QML component library
 
 > [ComponentLibrary](thirdparty/ComponentLibrary/README.md) Many themed or entirely new QML components
@@ -86,11 +83,15 @@ $ cmake --build build/
 
 These files are also useful to get an idea about the whole build and deploy process.
 
-> [Desktop (cmake)](.github/workflows/builds_desktop_cmake.yml) Linux, macOS (with notarization) and Windows workflow
+> [Desktop (CI builds)](.github/workflows/desktop_builds.yml) Linux, macOS and Windows workflow
 
-> [Mobile (cmake)](.github/workflows/builds_mobile_cmake.yml) Android and iOS workflow (with code signing & store deployment)
+> [Mobile (CI builds)](.github/workflows/mobile_builds.yml) Android and iOS workflow
 
-> [Linux flatpak](.github/workflows/flatpak.yml) "on demand" workflow
+> [Linux (CI flatpak build)](.github/workflows/flatpak.yml) "on demand" workflow
+
+> [Desktop (CI app deployments)](.github/workflows/desktop_deployments.yml) Linux, macOS (with notarization) and Windows workflow
+
+> [Mobile (CI app deployments)](.github/workflows/mobile_deployments.yml) Android and iOS workflow (with code signing & store deployment)
 
 ## Screenshots
 

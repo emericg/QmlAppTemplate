@@ -2,7 +2,7 @@
 # Workflow configuration
 #-------------------------------------------------------------------------------
 
-name: "Desktop CI builds (cmake)"
+name: "Desktop APP deployments"
 on:
   push:
   pull_request:
@@ -15,7 +15,8 @@ on:
 env:
   APP_NAME: "QmlAppTemplate"
   APP_VERSION: "0.9"
-  QT_VERSION: "6.12.0"
+  QT_VERSION_LNX: "6.12.1"
+  QT_VERSION_MAC: "6.12.1"
   QT_VERSION_WIN: "6.10.3"
 
 #-------------------------------------------------------------------------------
@@ -86,7 +87,7 @@ jobs:
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: ${{ env.QT_VERSION }}
+          version: ${{ env.QT_VERSION_LNX }}
           host: ${{ matrix.qt_host }}
           arch: ${{ matrix.qt_arch }}
 
@@ -144,7 +145,7 @@ jobs:
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: ${{ env.QT_VERSION }}
+          version: ${{ env.QT_VERSION_MAC }}
 
       # Setup env
       - name: Setup env
