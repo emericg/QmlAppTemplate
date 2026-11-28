@@ -16,17 +16,17 @@ esac
 
 echo "> $APP_NAME packager (Windows $PKG_ARCH) [v$APP_VERSION]"
 
-## CHECKS ######################################################################
-
-if [ ${PWD##*/} != $APP_NAME ]; then
-  echo "This script MUST be run from the $APP_NAME/ directory"
-  exit 1
-fi
-
 ## SETTINGS ####################################################################
 
+# CMake build directory
+BUILD_DIR="${BUILD_DIR:-build}"
+
+# Staging directory, populated by 'cmake --install'
+APP_DIR="appdir"
+
+## ARGUMENTS ###################################################################
+
 use_contribs=false
-make_install=false
 create_package=false
 upload_package=false
 
@@ -35,9 +35,6 @@ do
 case $1 in
   -c|--contribs)
   use_contribs=true
-  ;;
-  -i|--install)
-  make_install=true
   ;;
   -p|--package)
   create_package=true
@@ -52,6 +49,18 @@ esac
 shift # skip argument or value
 done
 
+## CHECKS ######################################################################
+
+if [ ${PWD##*/} != $APP_NAME ]; then
+  echo "This script MUST be run from the '$APP_NAME/' directory"
+  exit 1
+fi
+
+if [ ! -f "$BUILD_DIR/cmake_install.cmake" ]; then
+  echo "No CMake build found in '$BUILD_DIR/' (configure and build first, or set \$BUILD_DIR)" 1>&2
+  exit 1
+fi
+
 ## PREP WORK ###################################################################
 
 if [[ -n "${QT_ROOT_DIR:-}" ]]; then
@@ -63,56 +72,55 @@ fi
 
 ## APP INSTALL #################################################################
 
-if [[ $make_install = true ]] ; then
-  echo '---- Running make install'
-  make INSTALL_ROOT=bin/ install
+echo '---- Running cmake install'
+rm -rf $APP_DIR/ $APP_NAME/
+cmake --install $BUILD_DIR --prefix $APP_DIR || exit 1
 
-  #echo '---- Installation directory content recap (after make install):'
-  #find bin/
-fi
+#echo '---- Installation directory content recap (after cmake install):'
+#find $APP_DIR/
 
 ## APP DEPLOY ##################################################################
 
 echo '---- Running windeployqt'
-windeployqt bin/ --qmldir qml/
+windeployqt $APP_DIR/bin/ --qmldir qml/
 
 #echo '---- MapLibre deployment hack'
-#cp $QT_ROOT_DIR/bin/QMapLibre.dll bin/QMapLibre.dll
-#cp $QT_ROOT_DIR/bin/QMapLibreLocation.dll bin/QMapLibreLocation.dll
+#cp $QT_ROOT_DIR/bin/QMapLibre.dll $APP_DIR/bin/QMapLibre.dll
+#cp $QT_ROOT_DIR/bin/QMapLibreLocation.dll $APP_DIR/bin/QMapLibreLocation.dll
 
 #echo '---- Installation directory content recap (after windeployqt):'
-#find bin/
+#find $APP_DIR/bin/
 
 #echo '---- Clean installation directory'
-#rm bin/.gitkeep
-#rm bin/qmltooling
-#rm bin/generic
-#rm bin/Qt6QuickControls2WindowsStyleImpl.dll
-#rm bin/Qt6QuickControls2UniversalStyleImpl.dll
-#rm bin/Qt6QuickControls2Universal.dll
-#rm bin/Qt6QuickControls2ImagineStyleImpl.dll
-#rm bin/Qt6QuickControls2Imagine.dll
-#rm bin/Qt6QuickControls2FusionStyleImpl.dll
-#rm bin/Qt6QuickControls2Fusion.dll
-#rm bin/Qt6QuickControls2BasicStyleImpl.dll
-#rm bin/Qt6QuickControls2Basic.dll
+#rm $APP_DIR/bin/qmltooling
+#rm $APP_DIR/bin/generic
+#rm $APP_DIR/bin/Qt6QuickControls2WindowsStyleImpl.dll
+#rm $APP_DIR/bin/Qt6QuickControls2UniversalStyleImpl.dll
+#rm $APP_DIR/bin/Qt6QuickControls2Universal.dll
+#rm $APP_DIR/bin/Qt6QuickControls2ImagineStyleImpl.dll
+#rm $APP_DIR/bin/Qt6QuickControls2Imagine.dll
+#rm $APP_DIR/bin/Qt6QuickControls2FusionStyleImpl.dll
+#rm $APP_DIR/bin/Qt6QuickControls2Fusion.dll
+#rm $APP_DIR/bin/Qt6QuickControls2BasicStyleImpl.dll
+#rm $APP_DIR/bin/Qt6QuickControls2Basic.dll
 
-mv bin $APP_NAME
+mv $APP_DIR/bin $APP_NAME
 
 ## PACKAGE (zip) ###############################################################
 
 if [[ $create_package = true ]] ; then
   echo '---- Compressing package'
-  7z a $APP_NAME-$APP_VERSION-$PKG_ARCH.zip $APP_NAME
+  7z a $APP_NAME-$APP_VERSION-windows-$PKG_ARCH.zip $APP_NAME
 fi
 
 ## PACKAGE (NSIS) ##############################################################
 
 if [[ $create_package = true ]] ; then
   echo '---- Creating installer'
-  mv $APP_NAME platforms/windows/$APP_NAME
-  makensis platforms/windows/setup.nsi
-  mv platforms/windows/*.exe $APP_NAME-$APP_VERSION-$PKG_ARCH.exe
+  rm -rf platforms/windows/nsis/$APP_NAME/ platforms/windows/nsis/*.exe
+  mv $APP_NAME platforms/windows/nsis/$APP_NAME
+  makensis -DPKG_ARCH=$PKG_ARCH platforms/windows/nsis/setup.nsi || exit 1
+  mv platforms/windows/nsis/*.exe $APP_NAME-$APP_VERSION-windows-$PKG_ARCH.exe
 fi
 
 ## UPLOAD ######################################################################

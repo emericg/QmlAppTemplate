@@ -20,8 +20,9 @@ Unicode True
 !define MUI_FINISHPAGE_LINK          "Visit project website"
 !define MUI_FINISHPAGE_LINK_LOCATION "https://emeric.io/${APPNAME}/"
 !define MUI_WELCOMEPAGE_TITLE        "Welcome to the ${APPNAME} installer!"
-!define MUI_ICON                     "${APPNAME}.ico"
-!define MUI_WELCOMEFINISHPAGE_BITMAP "nsis-banner.bmp"
+!define MUI_ICON                     "..\${APPNAME}.ico"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "banner-nsis.bmp"
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirectoryLeave
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -31,6 +32,10 @@ Unicode True
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
+
+!ifndef PKG_ARCH
+  !define PKG_ARCH "x64"
+!endif
 
 !macro VerifyUserIsAdmin
 UserInfo::GetAccountType
@@ -46,7 +51,7 @@ Name "${APPNAME}"
 ManifestDPIAware true
 InstallDir "${INSTALL_DIR_DEFAULT}"
 RequestExecutionLevel admin
-OutFile "${EXECNAME}-${VERSIONMAJOR}.${VERSIONMINOR}.${VERSIONBUILD}-win64.exe"
+OutFile "${EXECNAME}-${VERSIONMAJOR}.${VERSIONMINOR}.${VERSIONBUILD}-${PKG_ARCH}.exe"
 
 Function .onInit
   setShellVarContext all
@@ -69,8 +74,9 @@ Section "${APPNAME} (required)" SecDummy
   WriteRegStr   HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${COMPANYNAME} ${APPNAME}" "UninstallString"  "$INSTDIR\uninstall.exe"
   WriteRegStr   HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${COMPANYNAME} ${APPNAME}" "InstallLocation"  "$INSTDIR"
   WriteRegStr   HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${COMPANYNAME} ${APPNAME}" "Publisher"        "${COMPANYNAME}"
-  WriteRegStr   HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${COMPANYNAME} ${APPNAME}" "DisplayIcon"      "$INSTDIR\icon.ico"
-  WriteRegStr   HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${COMPANYNAME} ${APPNAME}" "DisplayVersion"   ${VERSIONMAJOR}.${VERSIONMINOR}${VERSIONBUILD}
+  WriteRegStr   HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${COMPANYNAME} ${APPNAME}" "Comments"         "${DESCRIPTION}"
+  WriteRegStr   HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${COMPANYNAME} ${APPNAME}" "DisplayIcon"      "$INSTDIR\${EXECNAME}.exe,0"
+  WriteRegStr   HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${COMPANYNAME} ${APPNAME}" "DisplayVersion"   ${VERSIONMAJOR}.${VERSIONMINOR}.${VERSIONBUILD}
   WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${COMPANYNAME} ${APPNAME}" "VersionMajor"     ${VERSIONMAJOR}
   WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${COMPANYNAME} ${APPNAME}" "VersionMinor"     ${VERSIONMINOR}
   WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${COMPANYNAME} ${APPNAME}" "NoModify"         1
@@ -79,8 +85,10 @@ Section "${APPNAME} (required)" SecDummy
 SectionEnd
 
 Section "Install Visual C++ Redistributable"
-  ExecWait "$INSTDIR\vc_redist.x64.exe /quiet /norestart"
-  Delete "$INSTDIR\vc_redist.x64.exe"
+  ${If} ${FileExists} "$INSTDIR\vc_redist.${PKG_ARCH}.exe"
+    ExecWait '"$INSTDIR\vc_redist.${PKG_ARCH}.exe" /quiet /norestart'
+    Delete "$INSTDIR\vc_redist.${PKG_ARCH}.exe"
+  ${EndIf}
 SectionEnd
 
 Section "Start Menu Shortcuts"
@@ -101,7 +109,7 @@ FunctionEnd
 
 Section "Uninstall"
   RMDir /r "$INSTDIR"
-  RMDir /r "$SMPROGRAMS\${APPNAME}.lnk"
+  Delete "$SMPROGRAMS\${APPNAME}.lnk"
   DeleteRegKey HKCU "Software\${COMPANYNAME}\${APPNAME}"
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${COMPANYNAME} ${APPNAME}"
 SectionEnd

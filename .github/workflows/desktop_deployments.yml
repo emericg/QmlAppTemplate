@@ -113,16 +113,16 @@ jobs:
       - name: Upload application ZIP
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-${{ matrix.pkg_arch }}.tar.gz
-          path: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-${{ matrix.pkg_arch }}.tar.gz
+          name: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-linux-${{ matrix.pkg_arch }}.tar.gz
+          path: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-linux-${{ matrix.pkg_arch }}.tar.gz
           archive: false
 
       # Upload AppImage
       - name: Upload AppImage
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-${{ matrix.pkg_arch }}.AppImage
-          path: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-${{ matrix.pkg_arch }}.AppImage
+          name: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-linux-${{ matrix.pkg_arch }}.AppImage
+          path: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-linux-${{ matrix.pkg_arch }}.AppImage
           archive: false
 
   ## macOS build ###############################################################
@@ -196,7 +196,7 @@ jobs:
           /usr/bin/codesign --deep --force --options runtime \
             --entitlements "platforms/macos/${{ env.APP_NAME }}.entitlements" \
             --sign "${{ secrets.MACOS_CERTIFICATE_NAME }}" \
-            bin/${{ env.APP_NAME }}.app
+            appdir/${{ env.APP_NAME }}.app
 
       # Notarize application bundle
       - name: Notarize application bundle
@@ -209,13 +209,13 @@ jobs:
           echo "Create keychain profile"
           xcrun notarytool store-credentials "notarytool-profile" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD"
           echo "Creating temp notarization archive"
-          ditto -c -k --keepParent "bin/${{ env.APP_NAME }}.app" "bin/notarization.zip"
+          ditto -c -k --keepParent "appdir/${{ env.APP_NAME }}.app" "appdir/notarization.zip"
           echo "Notarize app"
-          xcrun notarytool submit "bin/notarization.zip" --keychain-profile "notarytool-profile" --wait
+          xcrun notarytool submit "appdir/notarization.zip" --keychain-profile "notarytool-profile" --wait
           echo "Attach staple"
-          xcrun stapler staple "bin/${{ env.APP_NAME }}.app"
+          xcrun stapler staple "appdir/${{ env.APP_NAME }}.app"
           echo "Creating notarized archive"
-          ditto -c -k --keepParent "bin/${{ env.APP_NAME }}.app" "${{ env.APP_NAME }}-${{ env.APP_VERSION }}-macOS.zip"
+          ditto -c -k --keepParent "appdir/${{ env.APP_NAME }}.app" "${{ env.APP_NAME }}-${{ env.APP_VERSION }}-macOS.zip"
 
       # Upload application bundle
       - name: Upload application bundle
@@ -284,13 +284,13 @@ jobs:
       - name: Upload application ZIP
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-${{ matrix.pkg_arch }}.zip
-          path: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-${{ matrix.pkg_arch }}.zip
+          name: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-windows-${{ matrix.pkg_arch }}.zip
+          path: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-windows-${{ matrix.pkg_arch }}.zip
           archive: false
 
       # Upload NSIS installer
       - name: Upload NSIS installer
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-${{ matrix.pkg_arch }}.exe
-          path: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-${{ matrix.pkg_arch }}.exe
+          name: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-windows-${{ matrix.pkg_arch }}.exe
+          path: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-windows-${{ matrix.pkg_arch }}.exe
