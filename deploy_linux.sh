@@ -135,6 +135,7 @@ cmake --install $BUILD_DIR --prefix $APP_DIR/usr || exit 1
 
 if [[ $create_package = true ]] ; then
   echo '---- Running AppImage packager'
+  export LDAI_NO_APPSTREAM=1 # skip appimagetool's AppStream metadata validation (appstreamcli)
   ./contribs/deploy/linuxdeploy-$LD_ARCH.AppImage --appdir $APP_DIR --plugin qt --output appimage
   mv $APP_NAME-$LD_ARCH.AppImage $APP_NAME-$APP_VERSION-linux-$PKG_ARCH.AppImage
 
@@ -151,7 +152,7 @@ if [[ $create_package = true ]] ; then
   mv $APP_DIR/usr/lib/* $APP_DIR/$APP_NAME/
   mv $APP_DIR/usr/plugins $APP_DIR/$APP_NAME/
   mv $APP_DIR/usr/qml $APP_DIR/$APP_NAME/
-  mv $APP_DIR/usr/share/metainfo/$APP_NAME_CASE.appdata.xml $APP_DIR/$APP_NAME/
+  mv $APP_DIR/usr/share/metainfo/$APP_NAME_CASE.metainfo.xml $APP_DIR/$APP_NAME/
   mv $APP_DIR/usr/share/applications/$APP_NAME_CASE.desktop $APP_DIR/$APP_NAME/
   mv $APP_DIR/usr/share/pixmaps/$APP_NAME_CASE.svg $APP_DIR/$APP_NAME/
   printf '[Paths]\nPrefix = .\nPlugins = plugins\nImports = qml\n' > $APP_DIR/$APP_NAME/qt.conf

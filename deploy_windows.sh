@@ -24,6 +24,13 @@ BUILD_DIR="${BUILD_DIR:-build}"
 # Staging directory, populated by 'cmake --install'
 APP_DIR="appdir"
 
+# Windows version (for NSIS, MSIX) # the last 0 is padding required for the Microsoft Store
+IFS=. read -r VERSION_MAJOR VERSION_MINOR VERSION_PATCH _ <<< "$APP_VERSION"
+VERSION_MAJOR=${VERSION_MAJOR:-0}
+VERSION_MINOR=${VERSION_MINOR:-0}
+VERSION_PATCH=${VERSION_PATCH:-0}
+APP_VERSION_WIN="$VERSION_MAJOR.$VERSION_MINOR.$VERSION_PATCH.0"
+
 ## ARGUMENTS ###################################################################
 
 use_contribs=false
@@ -120,9 +127,8 @@ if [[ $create_package = true ]] ; then
   echo '---- Creating installer'
   rm -rf platforms/windows/nsis/$APP_NAME/ platforms/windows/nsis/*.exe
   mv $APP_NAME platforms/windows/nsis/$APP_NAME
-  IFS=. read -r VERSION_MAJOR VERSION_MINOR VERSION_PATCH _ <<< "$APP_VERSION"
   makensis -DAPPNAME=$APP_NAME -DPKG_ARCH=$PKG_ARCH \
-           -DVERSIONMAJOR=${VERSION_MAJOR:-0} -DVERSIONMINOR=${VERSION_MINOR:-0} -DVERSIONBUILD=${VERSION_PATCH:-0} \
+           -DVERSIONMAJOR=$VERSION_MAJOR -DVERSIONMINOR=$VERSION_MINOR -DVERSIONBUILD=$VERSION_PATCH \
            platforms/windows/nsis/setup.nsi || exit 1
   mv platforms/windows/nsis/*.exe $APP_NAME-$APP_VERSION-windows-$PKG_ARCH.exe
 fi

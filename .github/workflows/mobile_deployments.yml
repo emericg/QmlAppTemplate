@@ -170,15 +170,19 @@ jobs:
       # Package & sign application
       - name: Package & sign application
         if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          ANDROID_SIGNINGKEY_BASE64: ${{ secrets.ANDROID_SIGNINGKEY_BASE64 }}
+          QT_ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
+          QT_ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_SIGNINGKEY_ALIAS }}
+          QT_ANDROID_KEYSTORE_STORE_PASS: ${{ secrets.ANDROID_SIGNINGKEY_PASSWORD }}
+          QT_ANDROID_KEYSTORE_KEY_PASS: ${{ secrets.ANDROID_SIGNINGKEY_PASSWORD }}
         run: |
-             echo ${{ secrets.ANDROID_SIGNINGKEY_BASE64 }} | base64 --decode > release.keystore
+             echo "$ANDROID_SIGNINGKEY_BASE64" | base64 --decode > "$QT_ANDROID_KEYSTORE_PATH"
              ${{ env.QT_HOST_PATH }}/bin/androiddeployqt \
                --input build/android-${{ env.APP_NAME }}-deployment-settings.json \
                --output build/android-build/ \
                --android-platform android-36 \
-               --aab --release \
-               --sign release.keystore ${{ secrets.ANDROID_SIGNINGKEY_ALIAS }} \
-               --storepass ${{ secrets.ANDROID_SIGNINGKEY_PASSWORD }}
+               --aab --release --sign
 
       # Upload Android app bundle (GitHub CI)
       - name: Upload Android app bundle (GitHub CI)
@@ -191,10 +195,11 @@ jobs:
       # Upload Android app bundle (Play Store)
       - name: Upload Android app bundle (Play Store)
         if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          GPLAY_SERVICEACCOUNTKEY_BASE64: ${{ secrets.GPLAY_SERVICEACCOUNTKEY_BASE64 }}
         run: |
-             echo ${{ secrets.GPLAY_SERVICEACCOUNTKEY_BASE64 }} > assets/android/fastlane/gplay_serviceaccountkey.base64
-             base64 -d assets/android/fastlane/gplay_serviceaccountkey.base64 > assets/android/fastlane/gplay_serviceaccountkey.json
-             mv assets/android/fastlane/ fastlane/
+             cp -r platforms/android/fastlane/ fastlane/
+             echo "$GPLAY_SERVICEACCOUNTKEY_BASE64" | base64 --decode > fastlane/gplay_serviceaccountkey.json
              fastlane android deploy
 
   ## iOS build #################################################################
@@ -277,13 +282,20 @@ jobs:
           # import certificate to keychain
           security import $CERT_PATH -P "$APPLE_BUILD_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k $KEYCHAIN_PATH
           security list-keychain -d user -s $KEYCHAIN_PATH
-          # apply provisioning profile
-          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
-          cp $PP_PATH ~/Library/MobileDevice/Provisioning\ Profiles
+          # apply provisioning profile (installed under its UUID, read from the profile)
+          security cms -D -i $PP_PATH > $RUNNER_TEMP/build_pp.plist
+          PP_UUID=$(/usr/libexec/PlistBuddy -c "Print UUID" $RUNNER_TEMP/build_pp.plist)
+          echo "IOS_PROVISIONING_PROFILE_UUID=$PP_UUID" >> $GITHUB_ENV
+          for PP_DIR in ~/Library/MobileDevice/Provisioning\ Profiles ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles; do
+            mkdir -p "$PP_DIR"
+            cp $PP_PATH "$PP_DIR/$PP_UUID.mobileprovision"
+          done
 
       # Build application (signed)
       - name: Build application (signed)
         if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
              ${{ env.QT_TARGET_PATH }}/bin/qt-cmake --version
              ${{ env.QT_TARGET_PATH }}/bin/qt-cmake -B build/ -G Xcode \
@@ -295,6 +307,6 @@ jobs:
                -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED="YES" \
                -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_STYLE="Manual" \
                -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY="iPhone Developer" \
-               -DCMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM="${{ secrets.APPLE_TEAM_ID }}" \
-               -DCMAKE_XCODE_ATTRIBUTE_PROVISIONING_PROFILE="a8ac7ee1-5f4e-4e9c-a0f2-be05df16c179"
+               -DCMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+               -DCMAKE_XCODE_ATTRIBUTE_PROVISIONING_PROFILE="$IOS_PROVISIONING_PROFILE_UUID"
              cmake --build build/ --config Release

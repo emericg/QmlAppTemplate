@@ -34,7 +34,7 @@ For Android builds, you'll need the appropriates JDK (17) SDK (28+) and NDK (28+
 
 Qt 6.8 brings big changes and hard platform requirements, so I took this "opportunity" to modernize this template a bit. Let's embrace breaking everything! Again.
 
-Qt 6.x "minor" versions are full of major breakages, it's just too much work to support a matrix of many different versions or build systems.
+Both Qt 6 major and minor versions are full of breakages, it's just too much work to support a matrix of many different versions or build systems.
 
 Maintaining both CMake and QMake variants of many things was just too much work, and both sides were suffering of less than ideal support.
 Qt 6 is geared toward CMake, and latest Qt 6 releases are introducing even more tighly coupled features and tooling requirements anyway...
