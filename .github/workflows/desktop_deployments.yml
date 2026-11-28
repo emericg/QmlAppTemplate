@@ -140,7 +140,6 @@ jobs:
     runs-on: macos-15
     env:
       HAS_MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE != '' }}
-      HAS_APPLE_ID: ${{ secrets.APPLE_ID != '' }}
     steps:
       # Checkout repository (and submodules)
       - name: Checkout repository (and submodules)
@@ -202,41 +201,14 @@ jobs:
              cmake -B build/ -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
              cmake --build build/ --config Release
 
-      # Deploy application
+      # Deploy application (signed, notarized and stapled when the Apple secrets are set)
       - name: Deploy application
         env:
-          MACOS_CERTIFICATE_NAME: ${{ secrets.MACOS_CERTIFICATE_NAME }}
-        run: ./deploy_macos.sh -n
-
-      # Codesign application bundle
-      - name: Codesign application bundle
-        if: env.HAS_MACOS_CERTIFICATE == 'true'
-        env:
-          MACOS_CERTIFICATE_NAME: ${{ secrets.MACOS_CERTIFICATE_NAME }}
-        run: |
-          /usr/bin/codesign --deep --force --options runtime \
-            --entitlements "platforms/macos/${{ env.APP_NAME }}.entitlements" \
-            --sign "$MACOS_CERTIFICATE_NAME" \
-            appdir/${{ env.APP_NAME }}.app
-
-      # Notarize application bundle
-      - name: Notarize application bundle
-        if: env.HAS_APPLE_ID == 'true'
-        env:
+          MACOS_CERTIFICATE_NAME: ${{ env.HAS_MACOS_CERTIFICATE == 'true' && secrets.MACOS_CERTIFICATE_NAME || '' }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-        run: |
-          echo "Create keychain profile"
-          xcrun notarytool store-credentials "notarytool-profile" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD"
-          echo "Creating temp notarization archive"
-          ditto -c -k --keepParent "appdir/${{ env.APP_NAME }}.app" "appdir/notarization.zip"
-          echo "Notarize app"
-          xcrun notarytool submit "appdir/notarization.zip" --keychain-profile "notarytool-profile" --wait
-          echo "Attach staple"
-          xcrun stapler staple "appdir/${{ env.APP_NAME }}.app"
-          echo "Creating notarized archive"
-          ditto -c -k --keepParent "appdir/${{ env.APP_NAME }}.app" "${{ env.APP_NAME }}-${{ env.APP_VERSION }}-macOS.zip"
+        run: ./deploy_macos.sh -p
 
       # Upload application bundle
       - name: Upload application bundle

@@ -17,15 +17,33 @@ fi
 
 echo "> $APP_NAME packager (macOS $PKG_ARCH) [v$APP_VERSION]"
 
+## HELP ########################################################################
+
+# Environment variables (signing turns on when they are set):
+# - BUILD_DIR                     CMake build directory (default 'build')
+# - MACOS_CERTIFICATE_NAME        Developer ID identity (ad-hoc signature if not set)
+# - ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH
+#                                 App Store Connect API key, for notarization
+# - APPLE_ID, APPLE_TEAM_ID, APPLE_APP_SPECIFIC_PASSWORD
+#                                 Apple ID notarization, when no API key is set
+# - NOTARY_KEYCHAIN_PROFILE       'xcrun notarytool store-credentials' profile, for local notarization
+#
+# Notarization runs with '-p', when a Developer ID identity and notary credentials are set.
+
 ## SETTINGS ####################################################################
 
 # Staging directory, populated by 'cmake --install'
 APP_DIR="appdir"
 
+# Entitlements of the Developer ID build (hardened runtime)
+ENTITLEMENTS="platforms/macos/$APP_NAME.entitlements"
+
+# Distributable package
+PACKAGE_ZIP="$APP_NAME-$APP_VERSION-macOS.zip"
+
 ## ARGUMENTS ###################################################################
 
 use_contribs=false
-notarize_bundle=false
 create_package=false
 upload_package=false
 
@@ -34,9 +52,6 @@ do
 case $1 in
   -c|--contribs)
   use_contribs=true
-  ;;
-  -n|--notarize)
-  notarize_bundle=true
   ;;
   -p|--package)
   create_package=true
@@ -65,6 +80,45 @@ fi
 
 if [ ! -f "$BUILD_DIR/cmake_install.cmake" ]; then
   echo "No CMake build found in '$BUILD_DIR/' (configure and build first, or set \$BUILD_DIR)" 1>&2
+  exit 1
+fi
+
+## SIGNING MODE ################################################################
+
+# Developer ID identity, ad-hoc signature if not set
+sign_identity="${MACOS_CERTIFICATE_NAME:-}"
+
+# Notary credentials: App Store Connect API key, then Apple ID, then keychain profile
+notary_args=()
+if [[ -n "${ASC_KEY_ID:-}" && -n "${ASC_ISSUER_ID:-}" && -n "${ASC_KEY_PATH:-}" ]]; then
+  notary_args=(--key "$ASC_KEY_PATH" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID")
+elif [[ -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_APP_SPECIFIC_PASSWORD:-}" ]]; then
+  notary_args=(--apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD")
+elif [[ -n "${NOTARY_KEYCHAIN_PROFILE:-}" ]]; then
+  notary_args=(--keychain-profile "$NOTARY_KEYCHAIN_PROFILE")
+fi
+
+notarize_bundle=false
+if [[ $create_package = true && -n "$sign_identity" && ${#notary_args[@]} -gt 0 ]]; then
+  notarize_bundle=true
+fi
+
+if [[ -z "$sign_identity" ]]; then
+  echo "> Signing: ad-hoc"
+elif [[ $notarize_bundle = true ]]; then
+  echo "> Signing: Developer ID, notarized"
+else
+  echo "> Signing: Developer ID, not notarized"
+  if [[ ${#notary_args[@]} -gt 0 ]]; then
+    echo "> (notarization only runs with -p)"
+  fi
+fi
+if [[ -z "$sign_identity" && ${#notary_args[@]} -gt 0 ]]; then
+  echo "> Notary credentials set without a Developer ID identity (MACOS_CERTIFICATE_NAME), skipping notarization"
+fi
+
+if [[ -n "$sign_identity" && ! -f "$ENTITLEMENTS" ]]; then
+  echo "Entitlements file '$ENTITLEMENTS' not found" 1>&2
   exit 1
 fi
 
@@ -101,22 +155,62 @@ macdeployqt_libpath=""
 if [[ -n "${QT_ROOT_DIR:-}" ]] ; then
   macdeployqt_libpath="-libpath=$QT_ROOT_DIR/lib"
 fi
-if [[ $notarize_bundle = true && -n "${MACOS_CERTIFICATE_NAME:-}" ]] ; then
-  macdeployqt $APP_DIR/$APP_NAME.app -qmldir=qml/ $macdeployqt_libpath -hardened-runtime -timestamp -appstore-compliant -codesign=$MACOS_CERTIFICATE_NAME
+# signs the nested code inside out (ad-hoc by default, hardened runtime + timestamp with an identity)
+if [[ -n "$sign_identity" ]] ; then
+  macdeployqt $APP_DIR/$APP_NAME.app -qmldir=qml/ $macdeployqt_libpath -sign-for-notarization="$sign_identity" || exit 1
 else
-  macdeployqt $APP_DIR/$APP_NAME.app -qmldir=qml/ $macdeployqt_libpath
+  macdeployqt $APP_DIR/$APP_NAME.app -qmldir=qml/ $macdeployqt_libpath || exit 1
 fi
 
 #echo '---- Installation directory content recap (after macdeployqt):'
 #find $APP_DIR/
 
+## APP SIGNING ################################################################
+
+# macdeployqt has no entitlements option: sign the outer bundle again, without --deep
+if [[ -n "$sign_identity" ]] ; then
+  echo '---- Signing application bundle (Developer ID)'
+  codesign --force --options runtime --timestamp \
+    --entitlements "$ENTITLEMENTS" \
+    --sign "$sign_identity" \
+    "$APP_DIR/$APP_NAME.app" || exit 1
+fi
+
+echo '---- Verifying code signature'
+codesign --verify --strict --deep --verbose=2 "$APP_DIR/$APP_NAME.app" || exit 1
+
+## NOTARIZATION ################################################################
+
+if [[ $notarize_bundle = true ]] ; then
+  echo '---- Notarizing application bundle'
+  ditto -c -k --keepParent "$APP_DIR/$APP_NAME.app" "$APP_DIR/notarization.zip" || exit 1
+  notary_output=$(xcrun notarytool submit "$APP_DIR/notarization.zip" "${notary_args[@]}" --wait --output-format json)
+  rm -f "$APP_DIR/notarization.zip"
+
+  notary_id=$(plutil -extract id raw -o - - <<< "$notary_output" 2>/dev/null)
+  notary_status=$(plutil -extract status raw -o - - <<< "$notary_output" 2>/dev/null)
+  echo "Notarization submission '$notary_id': $notary_status"
+
+  if [[ "$notary_status" != "Accepted" ]] ; then
+    echo "$notary_output" 1>&2
+    if [[ -n "$notary_id" ]] ; then
+      xcrun notarytool log "$notary_id" "${notary_args[@]}" 1>&2
+    fi
+    exit 1
+  fi
+
+  echo '---- Stapling notarization ticket'
+  xcrun stapler staple "$APP_DIR/$APP_NAME.app" || exit 1
+  xcrun stapler validate "$APP_DIR/$APP_NAME.app" || exit 1
+  spctl --assess --type execute --verbose=2 "$APP_DIR/$APP_NAME.app" || exit 1
+fi
+
 ## PACKAGE (zip) ###############################################################
 
 if [[ $create_package = true ]] ; then
   echo '---- Compressing package'
-  cd $APP_DIR/
-  zip -r -y -X ../$APP_NAME-$APP_VERSION-macOS.zip $APP_NAME.app
-  cd ..
+  rm -f "$PACKAGE_ZIP"
+  ditto -c -k --keepParent "$APP_DIR/$APP_NAME.app" "$PACKAGE_ZIP" || exit 1
 fi
 
 ## UPLOAD ######################################################################
