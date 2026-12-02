@@ -19,16 +19,27 @@ echo "> $APP_NAME packager (macOS $PKG_ARCH) [v$APP_VERSION]"
 
 ## HELP ########################################################################
 
-# Environment variables (signing turns on when they are set):
+# Usage: ./deploy_macos.sh [--deploy <mode>] [--upload <target>] [-c]
+# -c, --contribs                  use the libraries built in contribs/
+# --deploy auto                   'signed' when MACOS_CERTIFICATE_NAME is set, 'unsigned' otherwise (default),
+#                                 notarized only when notary credentials are set too
+# --deploy unsigned               ad-hoc signed zip, the signing variables are ignored
+# --deploy signed                 Developer ID signed, notarized and stapled zip, fails without credentials
+# --deploy store                  Mac App Store .pkg (not implemented yet)
+# --upload custom                 upload the packages to a custom URL (not implemented yet)
+# --upload store                  upload the store package to the store (implies '--deploy store')
+
+# Environment variables:
 # - BUILD_DIR                     CMake build directory (default 'build')
-# - MACOS_CERTIFICATE_NAME        Developer ID identity (ad-hoc signature if not set)
-# - ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH
-#                                 App Store Connect API key, for notarization
-# - APPLE_ID, APPLE_TEAM_ID, APPLE_APP_SPECIFIC_PASSWORD
-#                                 Apple ID notarization, when no API key is set
+# - QT_ROOT_DIR                   Qt installation path (set on GitHub action runners by install-qt-action)
+# - MACOS_CERTIFICATE_NAME        Developer ID identity
+# - ASC_KEY_ID                    App Store Connect API key, for notarization
+# - ASC_ISSUER_ID
+# - ASC_KEY_PATH
+# - APPLE_ID                      Apple ID notarization, when no API key is set
+# - APPLE_TEAM_ID
+# - APPLE_APP_SPECIFIC_PASSWORD
 # - NOTARY_KEYCHAIN_PROFILE       'xcrun notarytool store-credentials' profile, for local notarization
-#
-# Notarization runs with '-p', when a Developer ID identity and notary credentials are set.
 
 ## SETTINGS ####################################################################
 
@@ -44,8 +55,8 @@ PACKAGE_ZIP="$APP_NAME-$APP_VERSION-macOS.zip"
 ## ARGUMENTS ###################################################################
 
 use_contribs=false
-create_package=false
-upload_package=false
+deploy_mode="auto"
+upload_target="none"
 
 while [[ $# -gt 0 ]]
 do
@@ -53,18 +64,20 @@ case $1 in
   -c|--contribs)
   use_contribs=true
   ;;
-  -p|--package)
-  create_package=true
+  --deploy)
+  deploy_mode="$2"
+  shift # skip value
   ;;
-  -u|--upload)
-  upload_package=true
-  ;;
-  *)
-  echo "> Unknown argument '$1'"
+  --upload)
+  upload_target="$2"
+  shift # skip value
   ;;
 esac
 shift # skip argument or value
 done
+
+[[ "$deploy_mode" =~ ^(auto|unsigned|signed|store)$ ]] || { echo "--deploy <auto|unsigned|signed|store>" 1>&2; exit 1; }
+[[ "$upload_target" =~ ^(none|custom|store)$ ]] || { echo "--upload <custom|store>" 1>&2; exit 1; }
 
 ## CHECKS ######################################################################
 
@@ -83,7 +96,16 @@ if [ ! -f "$BUILD_DIR/cmake_install.cmake" ]; then
   exit 1
 fi
 
-## SIGNING MODE ################################################################
+if [[ $upload_target = store ]] ; then
+  if [[ $deploy_mode = auto ]] ; then
+    deploy_mode="store"
+  elif [[ $deploy_mode != store ]] ; then
+    echo "'--upload store' uploads the store package, it can't be used with '--deploy $deploy_mode'" 1>&2
+    exit 1
+  fi
+fi
+
+## DEPLOY MODE #################################################################
 
 # Developer ID identity, ad-hoc signature if not set
 sign_identity="${MACOS_CERTIFICATE_NAME:-}"
@@ -99,22 +121,46 @@ elif [[ -n "${NOTARY_KEYCHAIN_PROFILE:-}" ]]; then
 fi
 
 notarize_bundle=false
-if [[ $create_package = true && -n "$sign_identity" && ${#notary_args[@]} -gt 0 ]]; then
+case "$deploy_mode" in
+  auto)
+  if [[ -n "$sign_identity" ]]; then
+    deploy_mode="signed"
+    if [[ ${#notary_args[@]} -gt 0 ]]; then
+      notarize_bundle=true
+    fi
+  else
+    deploy_mode="unsigned"
+    if [[ ${#notary_args[@]} -gt 0 ]]; then
+      echo "> Notary credentials set without a Developer ID identity (MACOS_CERTIFICATE_NAME), skipping notarization"
+    fi
+  fi
+  ;;
+  unsigned)
+  sign_identity=""
+  ;;
+  signed)
+  if [[ -z "$sign_identity" ]]; then
+    echo "'--deploy signed' needs a Developer ID identity (MACOS_CERTIFICATE_NAME)" 1>&2
+    exit 1
+  fi
+  if [[ ${#notary_args[@]} -eq 0 ]]; then
+    echo "'--deploy signed' needs notary credentials (ASC_KEY_*, APPLE_* or NOTARY_KEYCHAIN_PROFILE)" 1>&2
+    exit 1
+  fi
   notarize_bundle=true
-fi
+  ;;
+  store)
+  echo "'--deploy store' isn't implemented on macOS yet" 1>&2
+  exit 1
+  ;;
+esac
 
 if [[ -z "$sign_identity" ]]; then
-  echo "> Signing: ad-hoc"
+  echo "> Deploy mode: unsigned (ad-hoc signature)"
 elif [[ $notarize_bundle = true ]]; then
-  echo "> Signing: Developer ID, notarized"
+  echo "> Deploy mode: signed (Developer ID, notarized)"
 else
-  echo "> Signing: Developer ID, not notarized"
-  if [[ ${#notary_args[@]} -gt 0 ]]; then
-    echo "> (notarization only runs with -p)"
-  fi
-fi
-if [[ -z "$sign_identity" && ${#notary_args[@]} -gt 0 ]]; then
-  echo "> Notary credentials set without a Developer ID identity (MACOS_CERTIFICATE_NAME), skipping notarization"
+  echo "> Deploy mode: signed (Developer ID, not notarized: no notary credentials)"
 fi
 
 if [[ -n "$sign_identity" && ! -f "$ENTITLEMENTS" ]]; then
@@ -207,14 +253,17 @@ fi
 
 ## PACKAGE (zip) ###############################################################
 
-if [[ $create_package = true ]] ; then
-  echo '---- Compressing package'
-  rm -f "$PACKAGE_ZIP"
-  ditto -c -k --keepParent "$APP_DIR/$APP_NAME.app" "$PACKAGE_ZIP" || exit 1
-fi
+echo '---- Compressing package'
+rm -f "$PACKAGE_ZIP"
+ditto -c -k --keepParent "$APP_DIR/$APP_NAME.app" "$PACKAGE_ZIP" || exit 1
 
 ## UPLOAD ######################################################################
 
-if [[ $upload_package = true ]] ; then
-  : # TODO: upload package
-fi
+case "$upload_target" in
+  custom)
+  : # TODO
+  ;;
+  store)
+  : # TODO
+  ;;
+esac

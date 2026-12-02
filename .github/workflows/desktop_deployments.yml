@@ -116,7 +116,7 @@ jobs:
 
       # Deploy application
       - name: Deploy application
-        run: ./deploy_linux.sh -p
+        run: ./deploy_linux.sh --deploy auto
 
       # Upload application ZIP
       - name: Upload application ZIP
@@ -208,7 +208,7 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-        run: ./deploy_macos.sh -p
+        run: ./deploy_macos.sh --deploy auto
 
       # Upload application bundle
       - name: Upload application bundle
@@ -280,7 +280,7 @@ jobs:
       - name: Deploy application
         env:
           PKG_ARCH: ${{ matrix.pkg_arch }}
-        run: sh deploy_windows.sh -p
+        run: sh deploy_windows.sh --deploy auto
 
       # Upload application ZIP
       - name: Upload application ZIP

@@ -16,6 +16,22 @@ esac
 
 echo "> $APP_NAME packager (Windows $PKG_ARCH) [v$APP_VERSION]"
 
+## HELP ########################################################################
+
+# Usage: ./deploy_windows.sh [--deploy <mode>] [--upload <target>] [-c]
+# -c, --contribs                  use the libraries built in contribs/
+# --deploy auto                   same as 'unsigned' (default)
+# --deploy unsigned               zip + NSIS installer
+# --deploy signed                 Authenticode signed zip + NSIS installer (not implemented yet)
+# --deploy store                  MSIX (not implemented yet)
+# --upload custom                 upload the packages to a custom URL (not implemented yet)
+# --upload store                  upload the store package to the store (implies '--deploy store')
+
+# Environment variables:
+# - PKG_ARCH                      target architecture (x64 or arm64, default: host architecture)
+# - BUILD_DIR                     CMake build directory (default 'build')
+# - QT_ROOT_DIR                   Qt installation path (set on GitHub action runners by install-qt-action)
+
 ## SETTINGS ####################################################################
 
 # CMake build directory
@@ -34,8 +50,8 @@ APP_VERSION_WIN="$VERSION_MAJOR.$VERSION_MINOR.$VERSION_PATCH.0"
 ## ARGUMENTS ###################################################################
 
 use_contribs=false
-create_package=false
-upload_package=false
+deploy_mode="auto"
+upload_target="none"
 
 while [[ $# -gt 0 ]]
 do
@@ -43,18 +59,20 @@ case $1 in
   -c|--contribs)
   use_contribs=true
   ;;
-  -p|--package)
-  create_package=true
+  --deploy)
+  deploy_mode="$2"
+  shift # skip value
   ;;
-  -u|--upload)
-  upload_package=true
-  ;;
-  *)
-  echo "> Unknown argument '$1'"
+  --upload)
+  upload_target="$2"
+  shift # skip value
   ;;
 esac
 shift # skip argument or value
 done
+
+[[ "$deploy_mode" =~ ^(auto|unsigned|store)$ ]] || { echo "--deploy <auto|unsigned|store>" 1>&2; exit 1; }
+[[ "$upload_target" =~ ^(none|custom|store)$ ]] || { echo "--upload <custom|store>" 1>&2; exit 1; }
 
 ## CHECKS ######################################################################
 
@@ -66,6 +84,15 @@ fi
 if [ ! -f "$BUILD_DIR/cmake_install.cmake" ]; then
   echo "No CMake build found in '$BUILD_DIR/' (configure and build first, or set \$BUILD_DIR)" 1>&2
   exit 1
+fi
+
+if [[ $upload_target = store ]] ; then
+  if [[ $deploy_mode = auto ]] ; then
+    deploy_mode="store"
+  elif [[ $deploy_mode != store ]] ; then
+    echo "'--upload store' uploads the store package, it can't be used with '--deploy $deploy_mode'" 1>&2
+    exit 1
+  fi
 fi
 
 ## PREP WORK ###################################################################
@@ -95,9 +122,6 @@ windeployqt $APP_DIR/bin/ --qmldir qml/
 #cp $QT_ROOT_DIR/bin/QMapLibre.dll $APP_DIR/bin/QMapLibre.dll
 #cp $QT_ROOT_DIR/bin/QMapLibreLocation.dll $APP_DIR/bin/QMapLibreLocation.dll
 
-#echo '---- Installation directory content recap (after windeployqt):'
-#find $APP_DIR/bin/
-
 #echo '---- Clean installation directory'
 #rm $APP_DIR/bin/qmltooling
 #rm $APP_DIR/bin/generic
@@ -112,29 +136,33 @@ windeployqt $APP_DIR/bin/ --qmldir qml/
 #rm $APP_DIR/bin/Qt6QuickControls2BasicStyleImpl.dll
 #rm $APP_DIR/bin/Qt6QuickControls2Basic.dll
 
+#echo '---- Installation directory content recap (after windeployqt):'
+#find $APP_DIR/bin/
+
 mv $APP_DIR/bin $APP_NAME
 
 ## PACKAGE (zip) ###############################################################
 
-if [[ $create_package = true ]] ; then
-  echo '---- Compressing package'
-  7z a $APP_NAME-$APP_VERSION-windows-$PKG_ARCH.zip $APP_NAME
-fi
+echo '---- Compressing package'
+7z a $APP_NAME-$APP_VERSION-windows-$PKG_ARCH.zip $APP_NAME
 
 ## PACKAGE (NSIS) ##############################################################
 
-if [[ $create_package = true ]] ; then
-  echo '---- Creating installer'
-  rm -rf platforms/windows/nsis/$APP_NAME/ platforms/windows/nsis/*.exe
-  mv $APP_NAME platforms/windows/nsis/$APP_NAME
-  makensis -DAPPNAME=$APP_NAME -DPKG_ARCH=$PKG_ARCH \
-           -DVERSIONMAJOR=$VERSION_MAJOR -DVERSIONMINOR=$VERSION_MINOR -DVERSIONBUILD=$VERSION_PATCH \
-           platforms/windows/nsis/setup.nsi || exit 1
-  mv platforms/windows/nsis/*.exe $APP_NAME-$APP_VERSION-windows-$PKG_ARCH.exe
-fi
+echo '---- Creating installer'
+rm -rf platforms/windows/nsis/$APP_NAME/ platforms/windows/nsis/*.exe
+mv $APP_NAME platforms/windows/nsis/$APP_NAME
+makensis -DAPPNAME=$APP_NAME -DPKG_ARCH=$PKG_ARCH \
+         -DVERSIONMAJOR=$VERSION_MAJOR -DVERSIONMINOR=$VERSION_MINOR -DVERSIONBUILD=$VERSION_PATCH \
+         platforms/windows/nsis/setup.nsi || exit 1
+mv platforms/windows/nsis/*.exe $APP_NAME-$APP_VERSION-windows-$PKG_ARCH.exe
 
 ## UPLOAD ######################################################################
 
-if [[ $upload_package = true ]] ; then
-  : # TODO: upload package
-fi
+case "$upload_target" in
+  custom)
+  : # TODO
+  ;;
+  store)
+  : # TODO
+  ;;
+esac
