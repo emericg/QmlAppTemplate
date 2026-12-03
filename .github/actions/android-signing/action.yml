@@ -1,0 +1,60 @@
+name: "Android signing"
+description: "Turn the Android keystore and Google Play service account key secrets into files"
+
+# Inputs:
+# Every input is optional, an empty input (missing secret) is skipped.
+# Each one base64 encoded on a single line (multi-line secrets are masked less reliably in the logs).
+# Convert a file's content to base64: 'base64 -w 0 file' on Linux, 'base64 -i file' on macOS.
+#
+# keystore-base64: release keystore, or upload keystore with Play App Signing
+# - https://developer.android.com/studio/publish/app-signing#generate-key
+# create a keystore file, its alias and password go to deploy_android.sh (QT_ANDROID_KEYSTORE_* variables)
+#
+# gplay-serviceaccountkey-base64: Google Play service account key (a Google Play developer account is required)
+# - https://developers.google.com/android-publisher/getting_started
+# create the Google Play service account, download its JSON key
+
+# Outputs:
+# Files are written to $RUNNER_TEMP, which the runner empties at the beginning and end of each job.
+# Files paths are exported as QT_ANDROID_KEYSTORE_PATH and GPLAY_SERVICEACCOUNTKEY_PATH for the next steps.
+
+inputs:
+  keystore-base64:
+    description: "Release / upload keystore, base64 encoded"
+    required: false
+    default: ""
+  gplay-serviceaccountkey-base64:
+    description: "Google Play service account JSON key, base64 encoded"
+    required: false
+    default: ""
+
+outputs:
+  keystore-path:
+    description: "Path of the decoded keystore (empty if no keystore was given)"
+    value: ${{ steps.files.outputs.keystore-path }}
+  gplay-serviceaccountkey-path:
+    description: "Path of the decoded Google Play service account key (empty if no key was given)"
+    value: ${{ steps.files.outputs.gplay-serviceaccountkey-path }}
+
+runs:
+  using: "composite"
+  steps:
+    - id: files
+      shell: bash
+      env:
+        KEYSTORE_BASE64: ${{ inputs.keystore-base64 }}
+        GPLAY_SERVICEACCOUNTKEY_BASE64: ${{ inputs.gplay-serviceaccountkey-base64 }}
+      run: |
+           umask 077
+           if [[ -n "$KEYSTORE_BASE64" ]]; then
+             keystore_path="$RUNNER_TEMP/android-signing.keystore"
+             printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore_path" || exit 1
+             echo "QT_ANDROID_KEYSTORE_PATH=$keystore_path" >> "$GITHUB_ENV"
+             echo "keystore-path=$keystore_path" >> "$GITHUB_OUTPUT"
+           fi
+           if [[ -n "$GPLAY_SERVICEACCOUNTKEY_BASE64" ]]; then
+             gplay_key_path="$RUNNER_TEMP/android-signing-gplay.json"
+             printf '%s' "$GPLAY_SERVICEACCOUNTKEY_BASE64" | base64 --decode > "$gplay_key_path" || exit 1
+             echo "GPLAY_SERVICEACCOUNTKEY_PATH=$gplay_key_path" >> "$GITHUB_ENV"
+             echo "gplay-serviceaccountkey-path=$gplay_key_path" >> "$GITHUB_OUTPUT"
+           fi

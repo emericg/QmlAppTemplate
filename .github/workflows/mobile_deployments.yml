@@ -7,6 +7,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      upload:
+        description: "Upload to the stores"
+        type: boolean
+        default: false
 
 #-------------------------------------------------------------------------------
 # Define application name & version
@@ -15,28 +20,24 @@ on:
 env:
   APP_NAME: "QmlAppTemplate"
   APP_VERSION: "git"
-  QT_VERSION: "6.12.0"
+  QT_VERSION_AND: "6.12.1"
+  QT_VERSION_IOS: "6.12.0"
 
 #-------------------------------------------------------------------------------
 # SECRETS
 #-------------------------------------------------------------------------------
 
-# convert a file's content to base64: base64 'file.keystore' > file.base64
-
 ## Android secrets:
-# - https://developer.android.com/studio/publish/app-signing#generate-key
-#
-# create a keystore file, convert it to base64
-# save the keystore base64 file content under the name ANDROID_SIGNINGKEY_BASE64
-# save the keystore alias under the name ANDROID_SIGNINGKEY_ALIAS
-# save the keystore password under the name ANDROID_SIGNINGKEY_PASSWORD
+# (https://developer.android.com/studio/publish/app-signing#generate-key)
+# - ANDROID_SIGNINGKEY_BASE64       keystore, base64 encoded (android-signing 'keystore-base64')
+# - ANDROID_SIGNINGKEY_ALIAS        keystore alias (deploy_android.sh QT_ANDROID_KEYSTORE_ALIAS)
+# - ANDROID_SIGNINGKEY_PASSWORD     keystore password (deploy_android.sh QT_ANDROID_KEYSTORE_STORE_PASS / _KEY_PASS)
 
-## Android upload: (a valid google developer account is required)
-# - https://developers.google.com/android-publisher/getting_started
-# - https://github.com/fastlane/fastlane/blob/master/fastlane/lib/fastlane/actions/docs/upload_to_play_store.md
-#
-# create the google play service account, download the json key, convert it to base64
-# save the key base64 file content under the name GPLAY_SERVICEACCOUNTKEY_BASE64
+## Android upload:
+# (https://developers.google.com/android-publisher/getting_started)
+# (uploads happen on 'v*' tags, and on manual runs with the 'upload' box checked)
+# - GPLAY_SERVICEACCOUNTKEY_BASE64  Google Play service account JSON key, base64 encoded (android-signing 'gplay-serviceaccountkey-base64')
+# - GPLAY_TRACK                     optional repository variable, Google Play track (default 'internal')
 
 ## Apple secrets: (a valid apple developer account is required)
 # - https://developer.apple.com/help/account/certificates/certificates-overview/
@@ -62,6 +63,8 @@ jobs:
     name: "Android CI build"
     runs-on: ubuntu-24.04
     env:
+      HAS_ANDROID_KEYSTORE: ${{ secrets.ANDROID_SIGNINGKEY_BASE64 != '' }}
+      HAS_GPLAY_SERVICEACCOUNTKEY: ${{ secrets.GPLAY_SERVICEACCOUNTKEY_BASE64 != '' }}
       ANDROID_NDK: "/usr/local/lib/android/sdk/ndk/28.2.13676358"
       ANDROID_NDK_ROOT: "/usr/local/lib/android/sdk/ndk/28.2.13676358"
     steps:
@@ -100,12 +103,12 @@ jobs:
       - name: Install Qt (desktop)
         uses: jurplel/install-qt-action@v4
         with:
-          version: ${{ env.QT_VERSION }}
+          version: ${{ env.QT_VERSION_AND }}
 
       - name: Install Qt (Android armv7)
         uses: jurplel/install-qt-action@v4
         with:
-          version: ${{ env.QT_VERSION }}
+          version: ${{ env.QT_VERSION_AND }}
           host: 'all_os'
           target: 'android'
           arch: 'android_armv7'
@@ -113,7 +116,7 @@ jobs:
       - name: Install Qt (Android armv8)
         uses: jurplel/install-qt-action@v4
         with:
-          version: ${{ env.QT_VERSION }}
+          version: ${{ env.QT_VERSION_AND }}
           host: 'all_os'
           target: 'android'
           arch: 'android_arm64_v8a'
@@ -121,7 +124,7 @@ jobs:
       - name: Install Qt (Android x86)
         uses: jurplel/install-qt-action@v4
         with:
-          version: ${{ env.QT_VERSION }}
+          version: ${{ env.QT_VERSION_AND }}
           host: 'all_os'
           target: 'android'
           arch: 'android_x86'
@@ -129,7 +132,7 @@ jobs:
       - name: Install Qt (Android x86_64)
         uses: jurplel/install-qt-action@v4
         with:
-          version: ${{ env.QT_VERSION }}
+          version: ${{ env.QT_VERSION_AND }}
           host: 'all_os'
           target: 'android'
           arch: 'android_x86_64'
@@ -143,8 +146,8 @@ jobs:
       - name: Setup env
         run: |
              echo "CMAKE_BUILD_PARALLEL_LEVEL=$(nproc)" >> $GITHUB_ENV
-             echo "QT_HOST_PATH=/home/runner/work/${{ github.event.repository.name }}/Qt/${{ env.QT_VERSION }}/gcc_64" >> $GITHUB_ENV
-             echo "QT_TARGET_PATH=/home/runner/work/${{ github.event.repository.name }}/Qt/${{ env.QT_VERSION }}/android_arm64_v8a" >> $GITHUB_ENV
+             echo "QT_HOST_PATH=/home/runner/work/${{ github.event.repository.name }}/Qt/${{ env.QT_VERSION_AND }}/gcc_64" >> $GITHUB_ENV
+             echo "QT_TARGET_PATH=/home/runner/work/${{ github.event.repository.name }}/Qt/${{ env.QT_VERSION_AND }}/android_arm64_v8a" >> $GITHUB_ENV
              qmake --version
              cmake --version
              ninja --version
@@ -167,40 +170,38 @@ jobs:
                -DQT_ANDROID_ABIS="arm64-v8a;armeabi-v7a;x86_64;x86"
              cmake --build build/ --config Release
 
-      # Package & sign application
-      - name: Package & sign application
-        if: ${{ github.event_name == 'workflow_dispatch' }}
+      # Setup signing keys (if available)
+      - name: Setup signing keys
+        uses: ./.github/actions/android-signing
+        with:
+          keystore-base64: ${{ secrets.ANDROID_SIGNINGKEY_BASE64 }}
+          gplay-serviceaccountkey-base64: ${{ secrets.GPLAY_SERVICEACCOUNTKEY_BASE64 }}
+
+      # Deploy application (release signed APK when signing keys are set, unsigned APK otherwise)
+      - name: Deploy application
         env:
-          ANDROID_SIGNINGKEY_BASE64: ${{ secrets.ANDROID_SIGNINGKEY_BASE64 }}
-          QT_ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
           QT_ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_SIGNINGKEY_ALIAS }}
           QT_ANDROID_KEYSTORE_STORE_PASS: ${{ secrets.ANDROID_SIGNINGKEY_PASSWORD }}
           QT_ANDROID_KEYSTORE_KEY_PASS: ${{ secrets.ANDROID_SIGNINGKEY_PASSWORD }}
-        run: |
-             echo "$ANDROID_SIGNINGKEY_BASE64" | base64 --decode > "$QT_ANDROID_KEYSTORE_PATH"
-             ${{ env.QT_HOST_PATH }}/bin/androiddeployqt \
-               --input build/android-${{ env.APP_NAME }}-deployment-settings.json \
-               --output build/android-build/ \
-               --android-platform android-36 \
-               --aab --release --sign
+        run: ./deploy_android.sh --deploy auto
 
-      # Upload Android app bundle (GitHub CI)
-      - name: Upload Android app bundle (GitHub CI)
-        if: ${{ github.event_name == 'workflow_dispatch' }}
+      # Upload application APK (to GitHub artifacts)
+      - name: Upload application APK
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-Android.aab
-          path: build/android-build/build/outputs/bundle/release/android-build-release.aab
+          name: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-android.apk
+          path: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-android.apk
+          archive: false
 
-      # Upload Android app bundle (Play Store)
-      - name: Upload Android app bundle (Play Store)
-        if: ${{ github.event_name == 'workflow_dispatch' }}
+      # Upload application AAB (to Google Play store)
+      - name: Upload application AAB
+        if: ${{ env.HAS_ANDROID_KEYSTORE == 'true' && env.HAS_GPLAY_SERVICEACCOUNTKEY == 'true' && (startsWith(github.ref, 'refs/tags/v') || inputs.upload) }}
         env:
-          GPLAY_SERVICEACCOUNTKEY_BASE64: ${{ secrets.GPLAY_SERVICEACCOUNTKEY_BASE64 }}
-        run: |
-             cp -r platforms/android/fastlane/ fastlane/
-             echo "$GPLAY_SERVICEACCOUNTKEY_BASE64" | base64 --decode > fastlane/gplay_serviceaccountkey.json
-             fastlane android deploy
+          QT_ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_SIGNINGKEY_ALIAS }}
+          QT_ANDROID_KEYSTORE_STORE_PASS: ${{ secrets.ANDROID_SIGNINGKEY_PASSWORD }}
+          QT_ANDROID_KEYSTORE_KEY_PASS: ${{ secrets.ANDROID_SIGNINGKEY_PASSWORD }}
+          GPLAY_TRACK: ${{ vars.GPLAY_TRACK }}
+        run: ./deploy_android.sh --upload store
 
   ## iOS build #################################################################
   build-ios:
@@ -226,7 +227,7 @@ jobs:
       - name: Install Qt (desktop & iOS)
         uses: jurplel/install-qt-action@v4
         with:
-          version: ${{ env.QT_VERSION }}
+          version: ${{ env.QT_VERSION_IOS }}
           host: 'mac'
           target: 'ios'
           extra: '--autodesktop'
@@ -240,8 +241,8 @@ jobs:
       - name: Setup env
         run: |
              echo "CMAKE_BUILD_PARALLEL_LEVEL=$(sysctl -n hw.logicalcpu)" >> $GITHUB_ENV
-             echo "QT_HOST_PATH=/Users/runner/work/${{ github.event.repository.name }}/Qt/${{ env.QT_VERSION }}/macos" >> $GITHUB_ENV
-             echo "QT_TARGET_PATH=/Users/runner/work/${{ github.event.repository.name }}/Qt/${{ env.QT_VERSION }}/ios" >> $GITHUB_ENV
+             echo "QT_HOST_PATH=/Users/runner/work/${{ github.event.repository.name }}/Qt/${{ env.QT_VERSION_IOS }}/macos" >> $GITHUB_ENV
+             echo "QT_TARGET_PATH=/Users/runner/work/${{ github.event.repository.name }}/Qt/${{ env.QT_VERSION_IOS }}/ios" >> $GITHUB_ENV
              qmake --version
              cmake --version
              ninja --version

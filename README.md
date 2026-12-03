@@ -79,6 +79,8 @@ $ cmake --build build/
 
 > [Windows](deploy_windows.sh) application ZIP and NSIS installer
 
+> [Android](deploy_android.sh) application APK, or AAB with Google Play upload (with code signing available)
+
 #### GitHub CI workflows
 
 These files are also useful to get an idea about the whole build and deploy process.
