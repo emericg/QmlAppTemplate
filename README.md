@@ -81,6 +81,8 @@ $ cmake --build build/
 
 > [Android](deploy_android.sh) application APK, or AAB with Google Play upload (with code signing available)
 
+> [iOS](deploy_ios.sh) application IPA, with TestFlight upload (code signing required)
+
 #### GitHub CI workflows
 
 These files are also useful to get an idea about the whole build and deploy process.

@@ -23,8 +23,6 @@ env:
 # SECRETS
 #-------------------------------------------------------------------------------
 
-# convert a file's content to base64: base64 'file.keystore' > file.base64
-
 ## Apple secrets: (a valid apple developer account is required)
 # - https://developer.apple.com/help/account/certificates/certificates-overview/
 # - https://docs.github.com/en/actions/deployment/deploying-xcode-applications/installing-an-apple-certificate-on-macos-runners-for-xcode-development
@@ -34,11 +32,8 @@ env:
 # save your 10-character Apple Team ID as APPLE_TEAM_ID
 # create an "App-Specific Password" from 'https://account.apple.com/account/manage', name it, save it to APPLE_APP_SPECIFIC_PASSWORD
 #
-# create a "CSR" (certificate signing request) from your own mac keychain
-# create a "Developer ID Application" certificate from 'https://developer.apple.com/account/resources/certificates/list' website
-# download it and open it using the Keychain Access app on your own mac, add it to your mac keychain
-# export it as Personal Information Exchange (.p12) file format, generate a strong password and save it as MACOS_CERTIFICATE_PASSWORD
-# convert the p12 file to a base64 file and save its content as MACOS_CERTIFICATE
+# create a "Developer ID Application" certificate, export it as a .p12 file
+# save its base64 content as MACOS_CERTIFICATE, its password as MACOS_CERTIFICATE_PASSWORD
 
 #-------------------------------------------------------------------------------
 # RECAP
@@ -51,8 +46,6 @@ env:
 # MACOS_CERTIFICATE             Base64 content of your Developer ID Application .p12 (for macOS app deployment outside the store)
 # MACOS_CERTIFICATE_NAME        Name of the certificate (can be seen when exporting .p12)
 # MACOS_CERTIFICATE_PASSWORD    Password used when exporting .p12 (generated when exporting MACOS_CERTIFICATE)
-
-# MACOS_CI_KEYCHAIN_PASSWORD    Temporary password for the CI keychain
 
 #-------------------------------------------------------------------------------
 # Workflow jobs
@@ -175,25 +168,13 @@ jobs:
              cmake --version
              ninja --version
 
-      # Setup certificate(s)
-      - name: Setup certificate(s)
-        env:
-          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
-          MACOS_CERTIFICATE_NAME: ${{ secrets.MACOS_CERTIFICATE_NAME }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          MACOS_CI_KEYCHAIN_PASSWORD: ${{ secrets.MACOS_CI_KEYCHAIN_PASSWORD }}
-        if: env.HAS_MACOS_CERTIFICATE == 'true'
-        run: |
-            # Turn our base64-encoded certificate(s) back to a regular file(s)
-            echo "$MACOS_CERTIFICATE" | base64 --decode > certificate.p12
-            # Create a temporary headless keychain, import certificate, ...
-            security create-keychain -p "$MACOS_CI_KEYCHAIN_PASSWORD" build.keychain
-            security set-keychain-settings -lut 21600 build.keychain
-            security unlock-keychain -p "$MACOS_CI_KEYCHAIN_PASSWORD" build.keychain
-            security import certificate.p12 -k build.keychain -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$MACOS_CI_KEYCHAIN_PASSWORD" build.keychain
-            security list-keychains -s build.keychain "$(security list-keychains | tr -d '\"')"
-            security default-keychain -s build.keychain
+      # Setup signing keys (if available)
+      - name: Setup signing keys
+        id: apple-signing
+        uses: ./.github/actions/apple-signing
+        with:
+          certificate-base64: ${{ secrets.MACOS_CERTIFICATE }}
+          certificate-password: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
 
       # Build application
       - name: Build application
@@ -217,6 +198,11 @@ jobs:
           name: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-macOS.zip
           path: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-macOS.zip
           archive: false
+
+      # Delete the temporary keychain (only matters on self-hosted runners)
+      - name: Delete signing keychain
+        if: ${{ always() && steps.apple-signing.outputs.keychain-path != '' }}
+        run: security delete-keychain "${{ steps.apple-signing.outputs.keychain-path }}"
 
   ## Windows build #############################################################
   build-windows:

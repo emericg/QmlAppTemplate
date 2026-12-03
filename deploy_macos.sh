@@ -23,7 +23,7 @@ echo "> $APP_NAME packager (macOS $PKG_ARCH) [v$APP_VERSION]"
 # -c, --contribs                  use the libraries built in contribs/
 # --deploy auto                   'signed' when MACOS_CERTIFICATE_NAME is set, 'unsigned' otherwise (default),
 #                                 notarized only when notary credentials are set too
-# --deploy unsigned               ad-hoc signed zip, the signing variables are ignored
+# --deploy unsigned               unsigned zip (ad-hoc signature), the signing variables are ignored
 # --deploy signed                 Developer ID signed, notarized and stapled zip, fails without credentials
 # --deploy store                  Mac App Store .pkg (not implemented yet)
 # --upload custom                 upload the packages to a custom URL (not implemented yet)

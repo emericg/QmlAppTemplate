@@ -306,6 +306,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         XCODE_ATTRIBUTE_GCC_GENERATE_DEBUGGING_SYMBOLS      "YES"
         XCODE_ATTRIBUTE_DEBUG_INFORMATION_FORMAT[variant=Release] "dwarf-with-dsym"
     )
+
+    # Provisioning profile of the application target only, from the APP_PROVISIONING_PROFILE build setting, only if not set already by QtCreator.
+    if(NOT CMAKE_XCODE_ATTRIBUTE_PROVISIONING_PROFILE_SPECIFIER)
+        set_target_properties(${PROJECT_NAME} PROPERTIES XCODE_ATTRIBUTE_PROVISIONING_PROFILE_SPECIFIER "$(APP_PROVISIONING_PROFILE)")
+    endif()
 endif()
 
 ################################################################################

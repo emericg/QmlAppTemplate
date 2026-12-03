@@ -1,0 +1,128 @@
+name: "Apple signing"
+description: "Turn the Apple certificate, provisioning profile and App Store Connect key secrets into a keychain and files"
+
+# Inputs:
+# Every input is optional, an empty input (missing secret) is skipped.
+# Files are base64 encoded on a single line (multi-line secrets are masked less reliably in the logs).
+# Convert a file's content to base64: 'base64 -w 0 file' on Linux, 'base64 -i file' on macOS.
+#
+# certificate-base64 / certificate-password:
+# > signing certificate(s), exported as .p12 with a password
+# - https://developer.apple.com/help/account/certificates/certificates-overview
+# create a CSR from your mac keychain,
+# create the certificate on 'https://developer.apple.com/account/resources/certificates/list' ("Developer ID Application" for macOS direct downloads, "Apple Distribution" for the App Store),
+# add it to your mac keychain, then export it (with its private key) as a .p12 file, protected by a strong password.
+# A .p12 file can hold several identities.
+# The identity name (e.g. "Developer ID Application: Name (TEAMID)") goes to the deploy scripts.
+#
+# provisioning-profile-base64:
+# > iOS App Store provisioning profile (.mobileprovision)
+# - https://developer.apple.com/account/resources/profiles/list
+# create an "App Store Connect" distribution profile for the application bundle ID and the Apple Distribution certificate
+#
+# asc-key-base64:
+# > App Store Connect API key (.p8), for notarization (macOS_app) and uploads (iOS, macOS_store)
+# - https://appstoreconnect.apple.com/access/integrations/api
+# create a team key ("Developer" role is enough), download it (only once), note its key ID and issuer ID
+
+# Outputs:
+# Files are written to $RUNNER_TEMP, which the runner empties at the beginning and end of each job.
+# The certificates go to a temporary keychain, added to the user search list and made the default keychain, with a random password.
+# The keychain stays in the search list: on self-hosted runners, delete it at the end of the job! ('security delete-keychain' on the 'keychain-path')
+# The App Store Connect key path is exported as ASC_KEY_PATH for the next steps.
+
+inputs:
+  certificate-base64:
+    description: "[iOS, macOS_app, macOS_store] Signing certificate(s), .p12 base64 encoded"
+    required: false
+    default: ""
+  certificate-password:
+    description: "[iOS, macOS_app, macOS_store] Password of the .p12 file"
+    required: false
+    default: ""
+  provisioning-profile-base64:
+    description: "[iOS] App Store provisioning profile, .mobileprovision base64 encoded"
+    required: false
+    default: ""
+  asc-key-base64:
+    description: "[iOS, macOS_app, macOS_store] App Store Connect API key, .p8 base64 encoded"
+    required: false
+    default: ""
+
+outputs:
+  keychain-path:
+    description: "[iOS, macOS_app, macOS_store] Path of the temporary keychain (empty if no certificate was given)"
+    value: ${{ steps.files.outputs.keychain-path }}
+  provisioning-profile-uuid:
+    description: "[iOS] UUID of the installed provisioning profile (empty if no profile was given)"
+    value: ${{ steps.files.outputs.provisioning-profile-uuid }}
+  provisioning-profile-name:
+    description: "[iOS] Name of the installed provisioning profile (empty if no profile was given)"
+    value: ${{ steps.files.outputs.provisioning-profile-name }}
+  team-id:
+    description: "[iOS] Team ID of the installed provisioning profile (empty if no profile was given)"
+    value: ${{ steps.files.outputs.team-id }}
+  asc-key-path:
+    description: "[iOS, macOS_app, macOS_store] Path of the decoded App Store Connect API key (empty if no key was given)"
+    value: ${{ steps.files.outputs.asc-key-path }}
+
+runs:
+  using: "composite"
+  steps:
+    - id: files
+      shell: bash
+      env:
+        CERTIFICATE_BASE64: ${{ inputs.certificate-base64 }}
+        CERTIFICATE_PASSWORD: ${{ inputs.certificate-password }}
+        PROVISIONING_PROFILE_BASE64: ${{ inputs.provisioning-profile-base64 }}
+        ASC_KEY_BASE64: ${{ inputs.asc-key-base64 }}
+      run: |
+           umask 077
+
+           if [[ -n "$CERTIFICATE_BASE64" ]]; then
+             keychain_path="$RUNNER_TEMP/apple-signing.keychain-db"
+             keychain_password=$(openssl rand -hex 24)
+             echo "::add-mask::$keychain_password"
+             certificate_path="$RUNNER_TEMP/apple-signing.p12"
+             printf '%s' "$CERTIFICATE_BASE64" | base64 --decode > "$certificate_path" || exit 1
+
+             security create-keychain -p "$keychain_password" "$keychain_path" || exit 1
+             security set-keychain-settings -lut 21600 "$keychain_path"
+             security unlock-keychain -p "$keychain_password" "$keychain_path" || exit 1
+             security import "$certificate_path" -k "$keychain_path" -P "$CERTIFICATE_PASSWORD" -f pkcs12 \
+               -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/security || exit 1
+             security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain_path" > /dev/null || exit 1
+             security list-keychains -d user -s "$keychain_path" $(security list-keychains -d user | tr -d '"')
+             security default-keychain -d user -s "$keychain_path"
+             rm -f "$certificate_path"
+
+             echo "keychain-path=$keychain_path" >> "$GITHUB_OUTPUT"
+             security find-identity -v -p codesigning "$keychain_path"
+           fi
+
+           if [[ -n "$PROVISIONING_PROFILE_BASE64" ]]; then
+             profile_path="$RUNNER_TEMP/apple-signing.mobileprovision"
+             printf '%s' "$PROVISIONING_PROFILE_BASE64" | base64 --decode > "$profile_path" || exit 1
+             security cms -D -i "$profile_path" > "$RUNNER_TEMP/apple-signing-profile.plist" || exit 1
+             profile_uuid=$(/usr/libexec/PlistBuddy -c "Print UUID" "$RUNNER_TEMP/apple-signing-profile.plist")
+             profile_name=$(/usr/libexec/PlistBuddy -c "Print Name" "$RUNNER_TEMP/apple-signing-profile.plist")
+             team_id=$(/usr/libexec/PlistBuddy -c "Print TeamIdentifier:0" "$RUNNER_TEMP/apple-signing-profile.plist")
+
+             # installed under its UUID, where Xcode looks for profiles (Xcode 16+, then older versions)
+             for profile_dir in ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles ~/Library/MobileDevice/Provisioning\ Profiles; do
+               mkdir -p "$profile_dir"
+               cp "$profile_path" "$profile_dir/$profile_uuid.mobileprovision"
+             done
+
+             echo "provisioning-profile-uuid=$profile_uuid" >> "$GITHUB_OUTPUT"
+             echo "provisioning-profile-name=$profile_name" >> "$GITHUB_OUTPUT"
+             echo "team-id=$team_id" >> "$GITHUB_OUTPUT"
+             echo "Provisioning profile: '$profile_name' ($profile_uuid), team $team_id"
+           fi
+
+           if [[ -n "$ASC_KEY_BASE64" ]]; then
+             asc_key_path="$RUNNER_TEMP/apple-signing-asc.p8"
+             printf '%s' "$ASC_KEY_BASE64" | base64 --decode > "$asc_key_path" || exit 1
+             echo "ASC_KEY_PATH=$asc_key_path" >> "$GITHUB_ENV"
+             echo "asc-key-path=$asc_key_path" >> "$GITHUB_OUTPUT"
+           fi
