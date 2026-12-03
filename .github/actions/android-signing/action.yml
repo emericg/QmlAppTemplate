@@ -3,14 +3,16 @@ description: "Turn the Android keystore and Google Play service account key secr
 
 # Inputs:
 # Every input is optional, an empty input (missing secret) is skipped.
-# Each one base64 encoded on a single line (multi-line secrets are masked less reliably in the logs).
+# Files are base64 encoded on a single line (multi-line secrets are masked less reliably in the logs).
 # Convert a file's content to base64: 'base64 -w 0 file' on Linux, 'base64 -i file' on macOS.
 #
-# keystore-base64: release keystore, or upload keystore with Play App Signing
+# keystore-base64:
+# > release keystore, or upload keystore with Play App Signing
 # - https://developer.android.com/studio/publish/app-signing#generate-key
 # create a keystore file, its alias and password go to deploy_android.sh (QT_ANDROID_KEYSTORE_* variables)
 #
-# gplay-serviceaccountkey-base64: Google Play service account key (a Google Play developer account is required)
+# gplay-serviceaccountkey-base64:
+# > Google Play service account key (a Google Play developer account is required)
 # - https://developers.google.com/android-publisher/getting_started
 # create the Google Play service account, download its JSON key
 

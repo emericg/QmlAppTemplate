@@ -43,8 +43,10 @@ qt_policy(SET QTP0002 NEW)
 qt_policy(SET QTP0003 NEW)
 qt_policy(SET QTP0004 NEW)
 
-# Set per platform sources / resources
-if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
+# Set per platform settings / sources / resources
+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    add_compile_options($<$<CONFIG:Release>:-g>) # debug info in Release builds
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Windows")
     set(platform_assets "${PROJECT_SOURCE_DIR}/platforms/windows/${PROJECT_NAME}.rc")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     set(platform_assets "${PROJECT_SOURCE_DIR}/platforms/macos/${PROJECT_NAME}.icns")
@@ -135,11 +137,9 @@ endfunction()
 
 add_other_files(${PROJECT_NAME}
     README.md LICENSE.md
-    deploy_linux.sh deploy_macos.sh deploy_windows.sh
-    .github/workflows/desktop_builds.yml
-    .github/workflows/desktop_deployments.yml
-    .github/workflows/mobile_builds.yml
-    .github/workflows/mobile_deployments.yml
+    deploy_linux.sh deploy_macos.sh deploy_windows.sh deploy_ios.sh deploy_android.sh
+    .github/workflows/desktop_builds.yml .github/workflows/desktop_deployments.yml
+    .github/workflows/mobile_builds.yml .github/workflows/mobile_deployments.yml
     .github/workflows/flatpak.yml
     .gitignore
 )
@@ -293,8 +293,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     set_target_properties(${PROJECT_NAME} PROPERTIES
         MACOSX_BUNDLE ON
         MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/platforms/ios/Info.plist"
-        # Qt
+        # Qt (launchscreen)
         #QT_IOS_LAUNCH_SCREEN "${PROJECT_SOURCE_DIR}/platforms/ios/LaunchScreen.storyboard"
+        # Scheme (for 'xcodebuild archive')
+        XCODE_GENERATE_SCHEME ON
         # Xcode attributes (???)
         XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER           "io.emeric.qmlapptemplate"
         XCODE_ATTRIBUTE_PRODUCT_NAME                        ${PROJECT_NAME}

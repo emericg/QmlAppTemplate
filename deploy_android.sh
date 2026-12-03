@@ -160,7 +160,6 @@ esac
 
 ## APP DEPLOY ##################################################################
 
-rm -f "$PACKAGE_APK" "$PACKAGE_AAB"
 rm -rf "$ANDROID_BUILD_DIR/build/outputs/"
 
 # androiddeployqt reads the keystore from the QT_ANDROID_KEYSTORE_* variables (--sign without arguments)
@@ -181,6 +180,9 @@ case "$deploy_mode" in
   package_file="$PACKAGE_AAB"
   ;;
 esac
+
+# an APK and an AAB can be made by two runs, so we only remove the one we are about to create
+rm -f "$package_file"
 
 echo '---- Running androiddeployqt'
 "$androiddeployqt" "${deployqt_args[@]}" || exit 1

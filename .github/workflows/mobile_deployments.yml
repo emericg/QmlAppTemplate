@@ -151,6 +151,13 @@ jobs:
              cmake --version
              ninja --version
 
+      # Setup signing keys (if available)
+      - name: Setup signing keys
+        uses: ./.github/actions/android-signing
+        with:
+          keystore-base64: ${{ secrets.ANDROID_SIGNINGKEY_BASE64 }}
+          gplay-serviceaccountkey-base64: ${{ secrets.GPLAY_SERVICEACCOUNTKEY_BASE64 }}
+
       # Build application
       - name: Build application
         run: |
@@ -169,13 +176,6 @@ jobs:
                -DQT_ANDROID_ABIS="arm64-v8a;armeabi-v7a;x86_64;x86"
              cmake --build build/ --config Release
 
-      # Setup signing keys (if available)
-      - name: Setup signing keys
-        uses: ./.github/actions/android-signing
-        with:
-          keystore-base64: ${{ secrets.ANDROID_SIGNINGKEY_BASE64 }}
-          gplay-serviceaccountkey-base64: ${{ secrets.GPLAY_SERVICEACCOUNTKEY_BASE64 }}
-
       # Deploy application (release signed APK when signing keys are set, unsigned APK otherwise)
       - name: Deploy application
         env:
@@ -192,15 +192,27 @@ jobs:
           path: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-android.apk
           archive: false
 
-      # Upload application AAB (to Google Play store)
-      - name: Upload application AAB
-        if: ${{ env.HAS_ANDROID_KEYSTORE == 'true' && env.HAS_GPLAY_SERVICEACCOUNTKEY == 'true' && (startsWith(github.ref, 'refs/tags/v') || inputs.upload) }}
+      # Deploy application AAB (when the keystore is set)
+      # Upload to Google Play on 'v*' tags and manual runs with the 'upload' box checked
+      - name: Deploy application AAB
+        if: ${{ env.HAS_ANDROID_KEYSTORE == 'true' }}
         env:
           QT_ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_SIGNINGKEY_ALIAS }}
           QT_ANDROID_KEYSTORE_STORE_PASS: ${{ secrets.ANDROID_SIGNINGKEY_PASSWORD }}
           QT_ANDROID_KEYSTORE_KEY_PASS: ${{ secrets.ANDROID_SIGNINGKEY_PASSWORD }}
           GPLAY_TRACK: ${{ vars.GPLAY_TRACK }}
-        run: ./deploy_android.sh --upload store
+          DEPLOY_ARGS: ${{ (env.HAS_GPLAY_SERVICEACCOUNTKEY == 'true' && (startsWith(github.ref, 'refs/tags/v') || inputs.upload)) && '--upload store' || '--deploy store' }}
+        run: ./deploy_android.sh $DEPLOY_ARGS
+
+      # Upload application AAB (to GitHub artifacts)
+      # The signed AAB can be uploaded by hand in Play Console
+      - name: Upload application AAB
+        if: ${{ env.HAS_ANDROID_KEYSTORE == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-android.aab
+          path: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-android.aab
+          archive: false
 
   ## iOS build #################################################################
   build-ios:

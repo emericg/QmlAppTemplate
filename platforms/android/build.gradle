@@ -129,6 +129,11 @@ android {
             minifyEnabled true
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+
+            // Native code debug symbols
+            // SYMBOL_TABLE: function names in the Play Console
+            // FULL: names, files, and line numbers in the Play Console
+            ndk.debugSymbolLevel = 'FULL'
         }
     }
 
