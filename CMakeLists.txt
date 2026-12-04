@@ -287,8 +287,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     set(CMAKE_OSX_DEPLOYMENT_TARGET "16.0")
 
     # Icons
-    #set(app_icon_ios "${PROJECT_SOURCE_DIR}/platforms/ios/Assets.xcassets")
-    #set_source_files_properties(${app_icon_ios} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+    set(app_icon_ios "${PROJECT_SOURCE_DIR}/platforms/ios/Assets.xcassets")
+    target_sources(${PROJECT_NAME} PRIVATE ${app_icon_ios})
+    set_source_files_properties(${app_icon_ios} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
 
     set_target_properties(${PROJECT_NAME} PROPERTIES
         MACOSX_BUNDLE ON

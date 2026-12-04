@@ -13,6 +13,10 @@ on:
         type: choice
         options: [auto, unsigned, signed, store]
         default: auto
+      upload:
+        description: "Upload the store packages (with 'store', macOS only: App Store Connect)"
+        type: boolean
+        default: false
 
 #-------------------------------------------------------------------------------
 # Define application name & version
@@ -62,6 +66,13 @@ env:
 # MACOS_CERTIFICATE             Base64 content of your Developer ID Application .p12 (for macOS app deployment outside the store)
 # MACOS_CERTIFICATE_NAME        Name of the certificate (can be seen when exporting .p12)
 # MACOS_CERTIFICATE_PASSWORD    Password used when exporting .p12 (generated when exporting MACOS_CERTIFICATE)
+
+# APPLE_DISTRIBUTION_CERTIFICATE_BASE64     Base64 content of your Apple Distribution .p12 (Mac App Store app)
+# APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD   Password of that .p12
+# MACOS_INSTALLER_CERTIFICATE_BASE64        Base64 content of your Mac Installer Distribution .p12 (Mac App Store .pkg)
+# MACOS_INSTALLER_CERTIFICATE_PASSWORD      Password of that .p12
+# MACOS_PROVISIONING_PROFILE_BASE64         Base64 content of the macOS App Store provisioning profile (.provisionprofile)
+# ASC_APP_ID                                Repository variable, numeric Apple ID of the app in App Store Connect (uploads)
 
 ## Microsoft Store: (repository variables, not secrets, from Partner Center "Product identity")
 # MSIX_IDENTITY_NAME            Package/Identity/Name
@@ -196,8 +207,11 @@ jobs:
         id: apple-signing
         uses: ./.github/actions/apple-signing
         with:
-          certificate-base64: ${{ secrets.MACOS_CERTIFICATE }}
-          certificate-password: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          certificate-base64: ${{ env.DEPLOY_MODE == 'store' && secrets.APPLE_DISTRIBUTION_CERTIFICATE_BASE64 || secrets.MACOS_CERTIFICATE }}
+          certificate-password: ${{ env.DEPLOY_MODE == 'store' && secrets.APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD || secrets.MACOS_CERTIFICATE_PASSWORD }}
+          installer-certificate-base64: ${{ env.DEPLOY_MODE == 'store' && secrets.MACOS_INSTALLER_CERTIFICATE_BASE64 || '' }}
+          installer-certificate-password: ${{ env.DEPLOY_MODE == 'store' && secrets.MACOS_INSTALLER_CERTIFICATE_PASSWORD || '' }}
+          provisioning-profile-base64: ${{ env.DEPLOY_MODE == 'store' && secrets.MACOS_PROVISIONING_PROFILE_BASE64 || '' }}
           asc-key-base64: ${{ secrets.ASC_KEY_BASE64 }}
 
       # Build application
@@ -206,23 +220,36 @@ jobs:
              cmake -B build/ -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
              cmake --build build/ --config Release
 
-      # Deploy application (signed, notarized and stapled when the Apple secrets are set)
+      # Deploy application (signed, notarized and stapled when the Apple secrets are set, Mac App Store .pkg with 'store')
       - name: Deploy application
         env:
+          DEPLOY_ARGS: ${{ (env.DEPLOY_MODE == 'store' && inputs.upload) && '--upload store' || format('--deploy {0}', env.DEPLOY_MODE) }}
           MACOS_CERTIFICATE_NAME: ${{ env.HAS_MACOS_CERTIFICATE == 'true' && secrets.MACOS_CERTIFICATE_NAME || '' }}
+          MACOS_STORE_PROFILE: ${{ steps.apple-signing.outputs.provisioning-profile-path }}
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-        run: ./deploy_macos.sh --deploy "$DEPLOY_MODE"
+        run: ./deploy_macos.sh $DEPLOY_ARGS
 
       # Upload application bundle
       - name: Upload application bundle
+        if: ${{ env.DEPLOY_MODE != 'store' }}
         uses: actions/upload-artifact@v7
         with:
           name: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-macOS.zip
           path: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-macOS.zip
+          archive: false
+
+      # Upload Mac App Store package
+      - name: Upload Mac App Store package
+        if: ${{ env.DEPLOY_MODE == 'store' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-macOS.pkg
+          path: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-macOS.pkg
           archive: false
 
       # Delete the temporary keychain (only matters on self-hosted runners)
