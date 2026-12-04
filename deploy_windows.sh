@@ -108,6 +108,53 @@ if [[ $upload_target = store ]] ; then
   fi
 fi
 
+## DEPLOY MODE #################################################################
+
+# Find a Windows SDK tool, for the host architecture first
+find_winsdk_tool()
+{
+  command -v "$1" 2>/dev/null && return
+  ls "$WINSDK_BIN"/*/x64/"$1" "$WINSDK_BIN"/*/arm64/"$1" 2>/dev/null | sort -V | tail -n 1
+}
+
+if [[ $deploy_mode = auto ]]; then
+  deploy_mode="unsigned"
+fi
+
+if [[ $deploy_mode = store ]]; then
+  if [[ -z "${MSIX_IDENTITY_NAME:-}" || -z "${MSIX_PUBLISHER:-}" || -z "${MSIX_PUBLISHER_DISPLAY_NAME:-}" ]]; then
+    echo "'--deploy store' needs the MSIX identity (MSIX_IDENTITY_NAME, MSIX_PUBLISHER, MSIX_PUBLISHER_DISPLAY_NAME)" 1>&2
+    exit 1
+  fi
+  MAKEAPPX=$(find_winsdk_tool makeappx.exe)
+  if [[ -z "$MAKEAPPX" ]]; then
+    echo "makeappx.exe not found (Windows SDK)" 1>&2
+    exit 1
+  fi
+  if [[ -n "${WINDOWS_CERTIFICATE_FILE:-}" ]]; then
+    if [[ ! -f "$WINDOWS_CERTIFICATE_FILE" ]]; then
+      echo "WINDOWS_CERTIFICATE_FILE '$WINDOWS_CERTIFICATE_FILE' not found" 1>&2
+      exit 1
+    fi
+    SIGNTOOL=$(find_winsdk_tool signtool.exe)
+    if [[ -z "$SIGNTOOL" ]]; then
+      echo "signtool.exe not found (Windows SDK)" 1>&2
+      exit 1
+    fi
+  fi
+fi
+
+if [[ $upload_target = store ]]; then
+  echo "'--upload store' isn't implemented on Windows yet" 1>&2
+  exit 1
+fi
+
+if [[ $deploy_mode = store ]]; then
+  echo "> Deploy mode: store (MSIX $APP_VERSION_WIN, $PKG_ARCH)"
+else
+  echo "> Deploy mode: unsigned (zip + NSIS installer)"
+fi
+
 ## PREP WORK ###################################################################
 
 if [[ -n "${QT_ROOT_DIR:-}" ]]; then
@@ -157,20 +204,48 @@ mv $APP_DIR/bin $APP_NAME
 ## PACKAGE (zip) ###############################################################
 
 if [[ $deploy_mode = unsigned ]]; then
-echo '---- Compressing package'
-7z a $APP_NAME-$APP_VERSION-windows-$PKG_ARCH.zip $APP_NAME
+  echo '---- Compressing package'
+  7z a $APP_NAME-$APP_VERSION-windows-$PKG_ARCH.zip $APP_NAME
 fi
 
 ## PACKAGE (NSIS) ##############################################################
 
 if [[ $deploy_mode = unsigned ]]; then
-echo '---- Creating installer'
-rm -rf platforms/windows/nsis/$APP_NAME/ platforms/windows/nsis/*.exe
-mv $APP_NAME platforms/windows/nsis/$APP_NAME
-makensis -DAPPNAME=$APP_NAME -DPKG_ARCH=$PKG_ARCH \
-         -DVERSIONMAJOR=$VERSION_MAJOR -DVERSIONMINOR=$VERSION_MINOR -DVERSIONBUILD=$VERSION_PATCH \
-         platforms/windows/nsis/setup.nsi || exit 1
-mv platforms/windows/nsis/*.exe $APP_NAME-$APP_VERSION-windows-$PKG_ARCH.exe
+  echo '---- Creating installer'
+  rm -rf platforms/windows/nsis/$APP_NAME/ platforms/windows/nsis/*.exe
+  mv $APP_NAME platforms/windows/nsis/$APP_NAME
+  makensis -DAPPNAME=$APP_NAME -DPKG_ARCH=$PKG_ARCH \
+           -DVERSIONMAJOR=$VERSION_MAJOR -DVERSIONMINOR=$VERSION_MINOR -DVERSIONBUILD=$VERSION_PATCH \
+           platforms/windows/nsis/setup.nsi || exit 1
+  mv platforms/windows/nsis/*.exe $APP_NAME-$APP_VERSION-windows-$PKG_ARCH.exe
+fi
+
+## PACKAGE (MSIX) ##############################################################
+
+if [[ $deploy_mode = store ]]; then
+  echo '---- Creating MSIX package'
+  rm -rf $MSIX_DIR/ "$PACKAGE_MSIX" "$PACKAGE_MSIX_SIDELOAD"
+  mv $APP_NAME $MSIX_DIR
+
+  # Store packages get the MSVC runtime from the Microsoft.VCLibs dependency, not from vc_redist
+  rm -f $MSIX_DIR/vc_redist*.exe
+  cp -r platforms/windows/msix/Assets $MSIX_DIR/Assets
+  sed -e "s|@MSIX_IDENTITY_NAME@|$MSIX_IDENTITY_NAME|" \
+      -e "s|@MSIX_PUBLISHER@|$MSIX_PUBLISHER|" \
+      -e "s|@MSIX_PUBLISHER_DISPLAY_NAME@|$MSIX_PUBLISHER_DISPLAY_NAME|" \
+      -e "s|@MSIX_VERSION@|$APP_VERSION_WIN|" \
+      -e "s|@MSIX_ARCH@|$PKG_ARCH|" \
+      platforms/windows/msix/AppxManifest.xml.in > $MSIX_DIR/AppxManifest.xml || exit 1
+
+  MSYS_NO_PATHCONV=1 "$MAKEAPPX" pack /o /d $MSIX_DIR /p "$PACKAGE_MSIX" || exit 1
+
+  if [[ -n "${WINDOWS_CERTIFICATE_FILE:-}" ]]; then
+    echo '---- Signing MSIX package (sideload copy)'
+    cp "$PACKAGE_MSIX" "$PACKAGE_MSIX_SIDELOAD"
+    MSYS_NO_PATHCONV=1 "$SIGNTOOL" sign /fd SHA256 \
+      /f "$WINDOWS_CERTIFICATE_FILE" /p "$WINDOWS_CERTIFICATE_PASSWORD" \
+      "$PACKAGE_MSIX_SIDELOAD" || exit 1
+  fi
 fi
 
 ## UPLOAD ######################################################################

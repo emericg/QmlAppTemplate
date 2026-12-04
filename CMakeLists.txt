@@ -212,6 +212,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     #set(CMAKE_OSX_ARCHITECTURES "x86_64;arm64")
     set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0")
 
+    # Icons
+    set_source_files_properties(${platform_assets} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+
     # menu bar support
     find_package(Qt6 REQUIRED COMPONENTS Widgets)
     target_link_libraries(${PROJECT_NAME} PRIVATE Qt6::Widgets)

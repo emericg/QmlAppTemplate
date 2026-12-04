@@ -225,7 +225,7 @@ jobs:
   ## iOS build #################################################################
   build-ios:
     name: "iOS CI build"
-    runs-on: macos-15
+    runs-on: macos-26
     env:
       HAS_IOS_CERTIFICATE: ${{ secrets.APPLE_DISTRIBUTION_CERTIFICATE_BASE64 != '' }}
       HAS_ASC_KEY: ${{ secrets.ASC_KEY_BASE64 != '' }}
