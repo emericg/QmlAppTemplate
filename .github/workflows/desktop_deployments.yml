@@ -7,6 +7,12 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: "Deploy mode ('auto': signed when the signing secrets are set)"
+        type: choice
+        options: [auto, unsigned, signed, store]
+        default: auto
 
 #-------------------------------------------------------------------------------
 # Define application name & version
@@ -18,6 +24,7 @@ env:
   QT_VERSION_LNX: "6.12.1"
   QT_VERSION_MAC: "6.12.1"
   QT_VERSION_WIN: "6.10.3"
+  DEPLOY_MODE: ${{ inputs.deploy || 'auto' }}
 
 #-------------------------------------------------------------------------------
 # SECRETS
@@ -28,7 +35,12 @@ env:
 # - https://docs.github.com/en/actions/deployment/deploying-xcode-applications/installing-an-apple-certificate-on-macos-runners-for-xcode-development
 # - https://federicoterzi.com/blog/automatic-code-signing-and-notarization-for-macos-apps-using-github-actions/
 #
-# save your Apple developer account email as APPLE_ID
+# notarization uses the App Store Connect API key when it is set, the Apple ID otherwise:
+# create an App Store Connect API key from 'https://appstoreconnect.apple.com/access/integrations/api' (see the apple-signing action),
+# save its base64 content as ASC_KEY_BASE64, its key ID as ASC_KEY_ID, its issuer ID as ASC_ISSUER_ID
+# (the same key as the mobile workflow, it also covers the App Store uploads)
+#
+# or save your Apple developer account email as APPLE_ID
 # save your 10-character Apple Team ID as APPLE_TEAM_ID
 # create an "App-Specific Password" from 'https://account.apple.com/account/manage', name it, save it to APPLE_APP_SPECIFIC_PASSWORD
 #
@@ -39,13 +51,22 @@ env:
 # RECAP
 #-------------------------------------------------------------------------------
 
-# APPLE_ID                      Your Apple developer account ID / email
-# APPLE_TEAM_ID                 Your 10-character Apple Team ID
+# ASC_KEY_BASE64                Base64 content of your App Store Connect API key (.p8), for notarization
+# ASC_KEY_ID                    Key ID of that API key
+# ASC_ISSUER_ID                 Issuer ID of that API key
+
+# APPLE_ID                      Your Apple developer account ID / email (notarization, when no API key is set)
+# APPLE_TEAM_ID                 Your 10-character Apple Team ID (notarization, when no API key is set)
 # APPLE_APP_SPECIFIC_PASSWORD   Apple app-specific password for notarization (so GitHub CI can connect your Apple developer account)
 
 # MACOS_CERTIFICATE             Base64 content of your Developer ID Application .p12 (for macOS app deployment outside the store)
 # MACOS_CERTIFICATE_NAME        Name of the certificate (can be seen when exporting .p12)
 # MACOS_CERTIFICATE_PASSWORD    Password used when exporting .p12 (generated when exporting MACOS_CERTIFICATE)
+
+## Microsoft Store: (repository variables, not secrets, from Partner Center "Product identity")
+# MSIX_IDENTITY_NAME            Package/Identity/Name
+# MSIX_PUBLISHER                Package/Identity/Publisher ("CN=...")
+# MSIX_PUBLISHER_DISPLAY_NAME   Package/Properties/PublisherDisplayName
 
 #-------------------------------------------------------------------------------
 # Workflow jobs
@@ -55,6 +76,8 @@ jobs:
   ## GNU/Linux build ###########################################################
   build-linux:
     name: "Linux CI build (${{ matrix.pkg_arch }})"
+    # no 'signed' or 'store' packages on Linux
+    if: ${{ inputs.deploy != 'signed' && inputs.deploy != 'store' }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -109,7 +132,7 @@ jobs:
 
       # Deploy application
       - name: Deploy application
-        run: ./deploy_linux.sh --deploy auto
+        run: ./deploy_linux.sh --deploy "$DEPLOY_MODE"
 
       # Upload application ZIP
       - name: Upload application ZIP
@@ -175,6 +198,7 @@ jobs:
         with:
           certificate-base64: ${{ secrets.MACOS_CERTIFICATE }}
           certificate-password: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          asc-key-base64: ${{ secrets.ASC_KEY_BASE64 }}
 
       # Build application
       - name: Build application
@@ -186,10 +210,12 @@ jobs:
       - name: Deploy application
         env:
           MACOS_CERTIFICATE_NAME: ${{ env.HAS_MACOS_CERTIFICATE == 'true' && secrets.MACOS_CERTIFICATE_NAME || '' }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-        run: ./deploy_macos.sh --deploy auto
+        run: ./deploy_macos.sh --deploy "$DEPLOY_MODE"
 
       # Upload application bundle
       - name: Upload application bundle
@@ -262,14 +288,18 @@ jobs:
              cmake -B build/ -G Ninja -DCMAKE_BUILD_TYPE=Release
              cmake --build build/ --config Release
 
-      # Deploy application
+      # Deploy application (MSIX package with the 'store' deploy mode, zip + NSIS installer otherwise)
       - name: Deploy application
         env:
           PKG_ARCH: ${{ matrix.pkg_arch }}
-        run: sh deploy_windows.sh --deploy auto
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: sh deploy_windows.sh --deploy ${{ env.DEPLOY_MODE }}
 
       # Upload application ZIP
       - name: Upload application ZIP
+        if: ${{ env.DEPLOY_MODE != 'store' }}
         uses: actions/upload-artifact@v7
         with:
           name: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-windows-${{ matrix.pkg_arch }}.zip
@@ -278,7 +308,18 @@ jobs:
 
       # Upload NSIS installer
       - name: Upload NSIS installer
+        if: ${{ env.DEPLOY_MODE != 'store' }}
         uses: actions/upload-artifact@v7
         with:
           name: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-windows-${{ matrix.pkg_arch }}.exe
           path: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-windows-${{ matrix.pkg_arch }}.exe
+          archive: false
+
+      # Upload MSIX package
+      - name: Upload MSIX package
+        if: ${{ env.DEPLOY_MODE == 'store' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-windows-${{ matrix.pkg_arch }}.msix
+          path: ${{ env.APP_NAME }}-${{ env.APP_VERSION }}-windows-${{ matrix.pkg_arch }}.msix
+          archive: false

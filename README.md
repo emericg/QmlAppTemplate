@@ -77,7 +77,7 @@ $ cmake --build build/
 
 > [macOS](deploy_macos.sh) application ZIP (with code signing available)
 
-> [Windows](deploy_windows.sh) application ZIP and NSIS installer
+> [Windows](deploy_windows.sh) application ZIP and NSIS installer, or MSIX for the Microsoft Store
 
 > [Android](deploy_android.sh) application APK, or AAB with Google Play upload (with code signing available)
 

@@ -23,7 +23,7 @@ echo "> $APP_NAME packager (Windows $PKG_ARCH) [v$APP_VERSION]"
 # --deploy auto                   same as 'unsigned' (default)
 # --deploy unsigned               zip + NSIS installer
 # --deploy signed                 Authenticode signed zip + NSIS installer (not implemented yet)
-# --deploy store                  MSIX (not implemented yet)
+# --deploy store                  MSIX package for the Microsoft Store (unsigned, the Store signs it)
 # --upload custom                 upload the packages to a custom URL (not implemented yet)
 # --upload store                  upload the store package to the store (implies '--deploy store')
 
@@ -31,6 +31,11 @@ echo "> $APP_NAME packager (Windows $PKG_ARCH) [v$APP_VERSION]"
 # - PKG_ARCH                      target architecture (x64 or arm64, default: host architecture)
 # - BUILD_DIR                     CMake build directory (default 'build')
 # - QT_ROOT_DIR                   Qt installation path (set on GitHub action runners by install-qt-action)
+# - MSIX_IDENTITY_NAME            '--deploy store', Package/Identity/Name (Partner Center, "Product identity")
+# - MSIX_PUBLISHER                '--deploy store', Package/Identity/Publisher ("CN=...")
+# - MSIX_PUBLISHER_DISPLAY_NAME   '--deploy store', Package/Properties/PublisherDisplayName
+# - WINDOWS_CERTIFICATE_FILE      '--deploy store', optional .pfx whose subject matches MSIX_PUBLISHER, signs an additional copy of the MSIX for sideloading
+# - WINDOWS_CERTIFICATE_PASSWORD  password of that .pfx
 
 ## SETTINGS ####################################################################
 
@@ -46,6 +51,14 @@ VERSION_MAJOR=${VERSION_MAJOR:-0}
 VERSION_MINOR=${VERSION_MINOR:-0}
 VERSION_PATCH=${VERSION_PATCH:-0}
 APP_VERSION_WIN="$VERSION_MAJOR.$VERSION_MINOR.$VERSION_PATCH.0"
+
+# MSIX staging directory and packages
+MSIX_DIR="$APP_NAME-msix"
+PACKAGE_MSIX="$APP_NAME-$APP_VERSION-windows-$PKG_ARCH.msix"
+PACKAGE_MSIX_SIDELOAD="$APP_NAME-$APP_VERSION-windows-$PKG_ARCH-sideload.msix"
+
+# Windows SDK tools (makeappx, signtool), from the PATH set by the MSVC environment, or the newest installed SDK
+WINSDK_BIN="/c/Program Files (x86)/Windows Kits/10/bin"
 
 ## ARGUMENTS ###################################################################
 
@@ -143,11 +156,14 @@ mv $APP_DIR/bin $APP_NAME
 
 ## PACKAGE (zip) ###############################################################
 
+if [[ $deploy_mode = unsigned ]]; then
 echo '---- Compressing package'
 7z a $APP_NAME-$APP_VERSION-windows-$PKG_ARCH.zip $APP_NAME
+fi
 
 ## PACKAGE (NSIS) ##############################################################
 
+if [[ $deploy_mode = unsigned ]]; then
 echo '---- Creating installer'
 rm -rf platforms/windows/nsis/$APP_NAME/ platforms/windows/nsis/*.exe
 mv $APP_NAME platforms/windows/nsis/$APP_NAME
@@ -155,6 +171,7 @@ makensis -DAPPNAME=$APP_NAME -DPKG_ARCH=$PKG_ARCH \
          -DVERSIONMAJOR=$VERSION_MAJOR -DVERSIONMINOR=$VERSION_MINOR -DVERSIONBUILD=$VERSION_PATCH \
          platforms/windows/nsis/setup.nsi || exit 1
 mv platforms/windows/nsis/*.exe $APP_NAME-$APP_VERSION-windows-$PKG_ARCH.exe
+fi
 
 ## UPLOAD ######################################################################
 
