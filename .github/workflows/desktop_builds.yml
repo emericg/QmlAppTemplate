@@ -106,7 +106,7 @@ jobs:
       - name: Configure MSVC
         uses: TheMrMilchmann/setup-msvc-dev@v4
         with:
-          arch: x86_64
+          arch: x64
 
       # Install Qt
       - name: Install Qt

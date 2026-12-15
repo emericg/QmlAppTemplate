@@ -38,11 +38,6 @@ qt_standard_project_setup(REQUIRES 6.8
                           I18N_SOURCE_LANGUAGE en
                           I18N_TRANSLATED_LANGUAGES fr)
 
-qt_policy(SET QTP0001 NEW)
-qt_policy(SET QTP0002 NEW)
-qt_policy(SET QTP0003 NEW)
-qt_policy(SET QTP0004 NEW)
-
 # Set per platform settings / sources / resources
 if(CMAKE_SYSTEM_NAME STREQUAL "Android")
     add_compile_options($<$<CONFIG:Release>:-g>) # debug info in Release builds
@@ -196,8 +191,6 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
 
 ################################################################################
 
-include(GNUInstallDirs)
-
 ## Linux
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     install(FILES ${PROJECT_SOURCE_DIR}/platforms/linux/${PROJECT_NAME}.desktop DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications/)
@@ -221,12 +214,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
 
     set_target_properties(${PROJECT_NAME} PROPERTIES
         MACOSX_BUNDLE ON
-        MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/platforms/macos/Info.plist"
+        MACOSX_BUNDLE_BUNDLE_VERSION            ${BUILD_TIMESTAMP}
+        MACOSX_BUNDLE_SHORT_VERSION_STRING      ${PROJECT_VERSION}
+        MACOSX_BUNDLE_INFO_PLIST               "${PROJECT_SOURCE_DIR}/platforms/macos/Info.plist"
         # Xcode attributes (???)
         XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER           "io.emeric.qmlapptemplate"
         XCODE_ATTRIBUTE_PRODUCT_NAME                        ${PROJECT_NAME}
-        XCODE_ATTRIBUTE_CURRENT_PROJECT_VERSION             ${PROJECT_VERSION}
-        XCODE_ATTRIBUTE_MARKETING_VERSION                   ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
+        XCODE_ATTRIBUTE_CURRENT_PROJECT_VERSION             ${BUILD_TIMESTAMP}
+        XCODE_ATTRIBUTE_MARKETING_VERSION                   ${PROJECT_VERSION}
         XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS             "${PROJECT_SOURCE_DIR}/platforms/macos/${PROJECT_NAME}.entitlements"
         XCODE_ATTRIBUTE_DEBUG_INFORMATION_FORMAT[variant=Release] "dwarf-with-dsym"
     )
@@ -247,6 +242,8 @@ endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Android")
     set_target_properties(${PROJECT_NAME} PROPERTIES
         QT_ANDROID_PACKAGE_NAME "io.emeric.qmlapptemplate"
+        QT_ANDROID_VERSION_NAME ${PROJECT_VERSION}
+        QT_ANDROID_VERSION_CODE ${BUILD_TIMESTAMP}
         #QT_ANDROID_ABIS "armeabi-v7a;arm64-v8a;x86;x86_64"
         #QT_ANDROID_BUILD_ALL_ABIS ON
         QT_ANDROID_MIN_SDK_VERSION 28
@@ -296,7 +293,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
 
     set_target_properties(${PROJECT_NAME} PROPERTIES
         MACOSX_BUNDLE ON
-        MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/platforms/ios/Info.plist"
+        MACOSX_BUNDLE_BUNDLE_VERSION        ${BUILD_TIMESTAMP}
+        MACOSX_BUNDLE_SHORT_VERSION_STRING  ${PROJECT_VERSION}
+        MACOSX_BUNDLE_INFO_PLIST           "${PROJECT_SOURCE_DIR}/platforms/ios/Info.plist"
         # Qt (launchscreen)
         #QT_IOS_LAUNCH_SCREEN "${PROJECT_SOURCE_DIR}/platforms/ios/LaunchScreen.storyboard"
         # Scheme (for 'xcodebuild archive')
@@ -304,8 +303,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         # Xcode attributes (???)
         XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER           "io.emeric.qmlapptemplate"
         XCODE_ATTRIBUTE_PRODUCT_NAME                        ${PROJECT_NAME}
-        XCODE_ATTRIBUTE_CURRENT_PROJECT_VERSION             ${PROJECT_VERSION}
-        XCODE_ATTRIBUTE_MARKETING_VERSION                   ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
+        XCODE_ATTRIBUTE_CURRENT_PROJECT_VERSION             ${BUILD_TIMESTAMP}
+        XCODE_ATTRIBUTE_MARKETING_VERSION                   ${PROJECT_VERSION}
         XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET          "16.0"
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY              "1,2" # iPhone,iPad
         XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME  "AppIcon"

@@ -24,10 +24,10 @@
 	<string>QmlAppTemplate.icns</string>
 
 	<key>CFBundleVersion</key>
-	<string>000901</string>
+	<string>${MACOSX_BUNDLE_BUNDLE_VERSION}</string>
 
 	<key>CFBundleShortVersionString</key>
-	<string>0.9</string>
+	<string>${MACOSX_BUNDLE_SHORT_VERSION_STRING}</string>
 
 	<key>LSMinimumSystemVersion</key>
 	<string>12.0</string>
