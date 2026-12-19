@@ -21,11 +21,10 @@ echo "> $APP_NAME packager (macOS $PKG_ARCH) [v$APP_VERSION]"
 
 # Usage: ./deploy_macos.sh [--deploy <mode>] [--upload <target>] [-c]
 # -c, --contribs                  use the libraries built in contribs/
-# --deploy auto                   'signed' when MACOS_CERTIFICATE_NAME is set, 'unsigned' otherwise (default),
-#                                 notarized only when notary credentials are set too
+# --deploy auto                   'signed' when MACOS_CERTIFICATE_NAME is set, 'unsigned' otherwise (default), notarized only when credentials are set
 # --deploy unsigned               unsigned zip (ad-hoc signature), the signing variables are ignored
 # --deploy signed                 Developer ID signed, notarized and stapled zip, fails without credentials
-# --deploy store                  Mac App Store .pkg (Apple Distribution signed app, sandboxed, in an installer signed package)
+# --deploy store                  Mac App Store .pkg (Apple Distribution signed app, sandboxed, with symbols, in an installer signed package)
 # --upload custom                 upload the packages to a custom URL (not implemented yet)
 # --upload store                  upload the .pkg to App Store Connect (implies '--deploy store')
 
@@ -236,6 +235,18 @@ cmake --install $BUILD_DIR --prefix $APP_DIR || exit 1
 #echo '---- Installation directory content recap (after cmake install):'
 #find $APP_DIR/
 
+## DEBUG SYMBOLS ###############################################################
+
+# Debug symbols of the application binary, for the Mac App Store, extracted before macdeployqt strips it
+# (the DWARF data stays in the object files of the build directory, the binary only references them),
+# then converted to .symbols files, embedded in the installer package for App Store Connect symbolication
+if [[ $deploy_mode = store ]] ; then
+  echo '---- Extracting debug symbols'
+  dsymutil "$APP_DIR/$APP_NAME.app/Contents/MacOS/$APP_NAME" -o "$APP_DIR/$APP_NAME.app.dSYM" || exit 1
+  dwarfdump --uuid "$APP_DIR/$APP_NAME.app.dSYM" || exit 1
+  xcrun symbols -noTextInSOD -noDaemon -arch all -symbolsPackageDir "$APP_DIR/symbols" "$APP_DIR/$APP_NAME.app.dSYM" || exit 1
+fi
+
 ## APP DEPLOY ##################################################################
 
 echo '---- Running macdeployqt'
@@ -262,10 +273,7 @@ fi
 # macdeployqt has no entitlements option: sign the outer bundle again, without --deep
 if [[ -n "$sign_identity" ]] ; then
   echo '---- Signing application bundle (Developer ID)'
-  codesign --force --options runtime --timestamp \
-    --entitlements "$ENTITLEMENTS" \
-    --sign "$sign_identity" \
-    "$APP_DIR/$APP_NAME.app" || exit 1
+  codesign --force --options runtime --timestamp --entitlements "$ENTITLEMENTS" --sign "$sign_identity" "$APP_DIR/$APP_NAME.app" || exit 1
 fi
 
 # Mac App Store: the profile is embedded in the bundle, its application and team identifiers go to the entitlements
@@ -334,7 +342,7 @@ fi
 if [[ $deploy_mode = store ]] ; then
   echo '---- Creating installer package (Mac App Store)'
   rm -f "$PACKAGE_PKG"
-  productbuild --component "$APP_DIR/$APP_NAME.app" /Applications --sign "$installer_identity" "$PACKAGE_PKG" || exit 1
+  productbuild --component "$APP_DIR/$APP_NAME.app" /Applications --sign "$installer_identity" --symbolication "$APP_DIR/symbols" "$PACKAGE_PKG" || exit 1
   pkgutil --check-signature "$PACKAGE_PKG" || exit 1
 else
   echo '---- Compressing package'

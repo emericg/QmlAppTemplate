@@ -1,10 +1,10 @@
 #include "winver.h"
 
-IDI_ICON1 ICON "QmlAppTemplate.ico"
+IDI_ICON1 ICON "@PROJECT_SOURCE_DIR@/platforms/windows/@PROJECT_NAME@.ico"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,0,0,0
- PRODUCTVERSION 1,0,0,0
+ FILEVERSION @BUILD_VERSION_WIN_RC@
+ PRODUCTVERSION @BUILD_VERSION_WIN_RC@
  FILEFLAGS 0x0L
  FILEFLAGSMASK 0x3fL
  FILEOS 0x00040004L
@@ -17,12 +17,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "QmlAppTemplate"
             VALUE "FileDescription", "QmlAppTemplate"
-            VALUE "FileVersion", "1.0.0.0"
+            VALUE "FileVersion", "@BUILD_VERSION_WIN@"
             VALUE "LegalCopyright", "Copyright (C) 2026 QmlAppTemplate"
             VALUE "InternalName", "QmlAppTemplate"
             VALUE "OriginalFilename", "QmlAppTemplate.exe"
             VALUE "ProductName", "QmlAppTemplate"
-            VALUE "ProductVersion", "1.0.0.0"
+            VALUE "ProductVersion", "@BUILD_VERSION_WIN@"
         END
     END
     BLOCK "VarFileInfo"

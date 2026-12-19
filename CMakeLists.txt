@@ -1,11 +1,13 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(QmlAppTemplate VERSION 0.9 LANGUAGES CXX)
+project(QmlAppTemplate VERSION 0.9.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
+
+# Build timestamp, at configure time
+string(TIMESTAMP BUILD_TIMESTAMP "%s" UTC)
 
 ################################################################################
 
@@ -31,6 +33,46 @@ message(STATUS "[PROJECT] CMAKE_CURRENT_SOURCE_DIR  = ${CMAKE_CURRENT_SOURCE_DIR
 
 ################################################################################
 
+# Set per platform settings / sources / resources
+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+
+    # debug info in Release builds
+    add_compile_options($<$<CONFIG:Release>:-g>)
+
+elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "16.0")
+
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Windows")
+
+    # Windows version strings
+    set(BUILD_VERSION_WIN "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}.0")
+    set(BUILD_VERSION_WIN_RC "${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0")
+
+    # rc file
+    configure_file("${PROJECT_SOURCE_DIR}/platforms/windows/${PROJECT_NAME}.rc" "${PROJECT_BINARY_DIR}/${PROJECT_NAME}.rc" @ONLY)
+    set(platform_assets "${PROJECT_BINARY_DIR}/${PROJECT_NAME}.rc")
+
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0")
+    #set(CMAKE_OSX_ARCHITECTURES "x86_64;arm64")
+
+    # debug info in Release builds
+    add_compile_options($<$<CONFIG:Release>:-g>)
+
+    set(platform_assets "${PROJECT_SOURCE_DIR}/platforms/macos/${PROJECT_NAME}.icns")
+
+endif()
+
+set(UTILS_QT_RHI ON)
+set(UTILS_DOCK_ENABLED ON)
+set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+
+add_compile_definitions($<$<CONFIG:Release>:QT_NO_DEBUG_OUTPUT>)
+
+################################################################################
+
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Svg Qml Quick QuickControls2)
 find_package(Qt6 REQUIRED COMPONENTS LinguistTools)
 
@@ -38,14 +80,9 @@ qt_standard_project_setup(REQUIRES 6.8
                           I18N_SOURCE_LANGUAGE en
                           I18N_TRANSLATED_LANGUAGES fr)
 
-# Set per platform settings / sources / resources
-if(CMAKE_SYSTEM_NAME STREQUAL "Android")
-    add_compile_options($<$<CONFIG:Release>:-g>) # debug info in Release builds
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Windows")
-    set(platform_assets "${PROJECT_SOURCE_DIR}/platforms/windows/${PROJECT_NAME}.rc")
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
-    set(platform_assets "${PROJECT_SOURCE_DIR}/platforms/macos/${PROJECT_NAME}.icns")
-endif()
+add_subdirectory(thirdparty/AppUtils)
+add_subdirectory(thirdparty/MobileUI)
+add_subdirectory(thirdparty/ComponentLibrary)
 
 qt_add_executable(${PROJECT_NAME}
     src/main.cpp
@@ -59,6 +96,7 @@ qt_add_executable(${PROJECT_NAME}
 qt_add_qml_module(${PROJECT_NAME}
     URI ${PROJECT_NAME}
     NO_PLUGIN
+
     QML_FILES
         qml/MobileApplication.qml
         qml/MobileHeader.qml
@@ -112,6 +150,28 @@ qt_add_qml_module(${PROJECT_NAME}
         src/MenubarManager.cpp src/MenubarManager.h
 )
 
+target_link_libraries(${PROJECT_NAME} PRIVATE
+    AppUtils
+    AppUtils_plugin
+
+    MobileUI
+    MobileUI_plugin
+
+    ComponentLibrary
+    ComponentLibrary_plugin
+
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Svg
+    Qt6::Qml
+    Qt6::Quick
+    Qt6::QuickControls2
+)
+
+target_include_directories(${PROJECT_NAME} PRIVATE src/)
+
+################################################################################
+
 qt_add_translations(${PROJECT_NAME}
     SOURCE_TARGETS ${PROJECT_NAME}
     TS_FILE_BASE ${PROJECT_NAME}
@@ -141,56 +201,6 @@ add_other_files(${PROJECT_NAME}
 
 ################################################################################
 
-# AppUtils
-set(UTILS_QT_RHI ON)
-set(UTILS_DOCK_ENABLED ON)
-add_subdirectory(thirdparty/AppUtils)
-target_link_libraries(${PROJECT_NAME} PRIVATE AppUtils AppUtils_plugin)
-
-# MobileUI
-add_subdirectory(thirdparty/MobileUI)
-target_link_libraries(${PROJECT_NAME} PRIVATE MobileUI MobileUI_plugin)
-
-# ComponentLibrary
-add_subdirectory(thirdparty/ComponentLibrary)
-target_link_libraries(${PROJECT_NAME} PRIVATE ComponentLibrary ComponentLibrary_plugin)
-
-# Qt libraries
-target_link_libraries(${PROJECT_NAME} PRIVATE
-    Qt6::Core
-    Qt6::Gui
-    Qt6::Svg
-    Qt6::Qml
-    Qt6::Quick
-    Qt6::QuickControls2
-)
-
-target_include_directories(${PROJECT_NAME} PRIVATE src/)
-target_include_directories(${PROJECT_NAME} PRIVATE thirdparty/)
-
-# Qt official hacks...
-set(QML_IMPORT_PATH
-    "${CMAKE_BINARY_DIR}/"
-    "${CMAKE_BINARY_DIR}/thirdparty/"
-    "${CMAKE_BINARY_DIR}/thirdparty/AppUtils/"
-    "${CMAKE_BINARY_DIR}/thirdparty/MobileUI/"
-    "${CMAKE_BINARY_DIR}/thirdparty/ComponentLibrary/"
-    CACHE STRING "QML Modules import paths" FORCE)
-
-# Qt official hacks...
-set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
-
-################################################################################
-
-## Release build? Set "no debug" macros
-target_compile_definitions(${PROJECT_NAME} PRIVATE
-    $<$<CONFIG:Release>:NDEBUG>
-    $<$<CONFIG:Release>:QT_NO_DEBUG>
-    $<$<CONFIG:Release>:QT_NO_DEBUG_OUTPUT>
-)
-
-################################################################################
-
 ## Linux
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     install(FILES ${PROJECT_SOURCE_DIR}/platforms/linux/${PROJECT_NAME}.desktop DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications/)
@@ -202,8 +212,6 @@ endif()
 
 ## macOS
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
-    #set(CMAKE_OSX_ARCHITECTURES "x86_64;arm64")
-    set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0")
 
     # Icons
     set_source_files_properties(${platform_assets} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
@@ -235,8 +243,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
         QT_WINDOWS_APP_PROJECT_IDENTIFIER "io.emeric.qmlapptemplate"
     )
 endif()
-
-################################################################################
 
 ## Android
 if(CMAKE_SYSTEM_NAME STREQUAL "Android")
@@ -270,22 +276,18 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
 
     ## Download SSL Libraries (disable because: you might not need it)
     #include(FetchContent)
-    #FetchContent_Declare(
-    #    android_openssl
-    #    DOWNLOAD_EXTRACT_TIMESTAMP true
-    #    URL https://github.com/KDAB/android_openssl/archive/refs/heads/master.zip
-    #)
+    #FetchContent_Declare(android_openssl
+    #                     DOWNLOAD_EXTRACT_TIMESTAMP true
+    #                     URL https://github.com/KDAB/android_openssl/archive/refs/heads/master.zip)
     #FetchContent_MakeAvailable(android_openssl)
 
-    ## Include SSL Libraries
+    ## Include SSL Libraries (disable because: you might not need it)
     #include(${android_openssl_SOURCE_DIR}/android_openssl.cmake)
     #add_android_openssl_libraries(${PROJECT_NAME})
 endif()
 
 ## iOS
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-    set(CMAKE_OSX_DEPLOYMENT_TARGET "16.0")
-
     # Icons
     set(app_icon_ios "${PROJECT_SOURCE_DIR}/platforms/ios/Assets.xcassets")
     target_sources(${PROJECT_NAME} PRIVATE ${app_icon_ios})
@@ -297,7 +299,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         MACOSX_BUNDLE_SHORT_VERSION_STRING  ${PROJECT_VERSION}
         MACOSX_BUNDLE_INFO_PLIST           "${PROJECT_SOURCE_DIR}/platforms/ios/Info.plist"
         # Qt (launchscreen)
-        #QT_IOS_LAUNCH_SCREEN "${PROJECT_SOURCE_DIR}/platforms/ios/LaunchScreen.storyboard"
+        QT_IOS_LAUNCH_SCREEN "${PROJECT_SOURCE_DIR}/platforms/ios/LaunchScreen.storyboard"
         # Scheme (for 'xcodebuild archive')
         XCODE_GENERATE_SCHEME ON
         # Xcode attributes (???)
@@ -305,7 +307,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         XCODE_ATTRIBUTE_PRODUCT_NAME                        ${PROJECT_NAME}
         XCODE_ATTRIBUTE_CURRENT_PROJECT_VERSION             ${BUILD_TIMESTAMP}
         XCODE_ATTRIBUTE_MARKETING_VERSION                   ${PROJECT_VERSION}
-        XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET          "16.0"
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY              "1,2" # iPhone,iPad
         XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME  "AppIcon"
         XCODE_ATTRIBUTE_GCC_GENERATE_DEBUGGING_SYMBOLS      "YES"
