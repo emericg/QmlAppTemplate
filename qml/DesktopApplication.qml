@@ -32,13 +32,13 @@ ApplicationWindow {
         if (SettingsManager.initialSize.width > 0)
             return SettingsManager.initialSize.width
         else
-            return isHdpi ? 1280 : 1440
+            return Theme.isHdpi ? 1280 : 1440
     }
     height: {
         if (SettingsManager.initialSize.height > 0)
             return SettingsManager.initialSize.height
         else
-            return isHdpi ? 720 : 920
+            return Theme.isHdpi ? 720 : 920
     }
     x: SettingsManager.initialPosition.width
     y: SettingsManager.initialPosition.height
@@ -49,7 +49,7 @@ ApplicationWindow {
         windowInstance: appWindow
         Component.onCompleted: {
             // Make sure we handle window visibility correctly
-            visibility = SettingsManager.initialVisibility
+            appWindow.visibility = SettingsManager.initialVisibility
         }
     }
 

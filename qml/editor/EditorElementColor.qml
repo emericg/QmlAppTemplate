@@ -92,4 +92,6 @@ Item {
         selectedColor: Theme[root.propertyName]
         onAccepted: Theme[root.propertyName] = colorDialog.selectedColor
     }
+
+    ////////////////
 }
